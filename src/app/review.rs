@@ -574,10 +574,8 @@ impl GitApp {
             })
             .when_some(open_tab, |d, path| {
                 d.child(
-                    button("review-open-tab")
-                        .ghost()
-                        .large()
-                        .label("Open Tab")
+                    secondary("review-open-tab")
+                        .child(icon_label(IconName::AppWindow, "Open Tab"))
                         .tooltip("Open the worktree in a tab, on its Changes")
                         .on_click(
                             cx.listener(move |this, _, _, cx| this.open_worktree(path.clone(), cx)),
@@ -585,10 +583,9 @@ impl GitApp {
                 )
             })
             .child(
-                button("review-browse")
-                    .ghost()
-                    .large()
-                    .label("Browse Commits")
+                secondary("review-browse")
+                    .child(icon_label(IconName::GitCommitVertical, "Commits"))
+                    .tooltip("Browse the commits of the branch")
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.show_target(LogTarget::Ref(target_ref.clone()), cx)
                     })),

@@ -734,17 +734,16 @@ impl Workspace {
                 h_flex()
                     .gap_2()
                     .child(
-                        button("welcome-open")
-                            .primary()
-                            .label("Open Repository…")
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.prompt_open(window, cx)),
-                            ),
+                        primary("welcome-open").label("Open Repository…").on_click(
+                            cx.listener(|this, _, window, cx| this.prompt_open(window, cx)),
+                        ),
                     )
                     .child(
-                        button("welcome-clone").label("Clone Repository…").on_click(
-                            cx.listener(|this, _, window, cx| this.open_clone(window, cx)),
-                        ),
+                        secondary("welcome-clone")
+                            .label("Clone Repository…")
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.open_clone(window, cx)),
+                            ),
                     ),
             )
             .when(!self.recent.is_empty(), |d| {
@@ -765,13 +764,9 @@ impl Workspace {
                                         .child("RECENT"),
                                 )
                                 .child(
-                                    button("recent-clear")
-                                        .ghost()
-                                        .large()
-                                        .label("Clear")
-                                        .on_click(
-                                            cx.listener(|this, _, _, cx| this.clear_recent(cx)),
-                                        ),
+                                    quiet("recent-clear", IconName::X, "Clear").on_click(
+                                        cx.listener(|this, _, _, cx| this.clear_recent(cx)),
+                                    ),
                                 ),
                         )
                         .children(self.recent.iter().enumerate().map(|(i, p)| {

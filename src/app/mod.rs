@@ -34,7 +34,9 @@ use crate::{
     ToggleWordWrap,
 };
 use files::FileRow;
-use hover::{Off as _, button, checkbox, hover_fill};
+use hover::{
+    Off as _, button, checkbox, hover_fill, icon_label, primary, quiet, quiet_danger, secondary,
+};
 use pane::{Memo, Part, keep};
 
 type IconName = gpui_kit::assets::IconName;
@@ -1305,6 +1307,7 @@ impl GitApp {
                 history::plural(n)
             ),
             "Discard",
+            ButtonVariant::Danger,
             move |this, cx| this.apply_lines(chosen.clone(), PatchOp::Discard, cx),
             window,
             cx,
@@ -1336,6 +1339,7 @@ impl GitApp {
             "Discard changes?",
             body,
             "Discard",
+            ButtonVariant::Danger,
             move |this, cx| {
                 let entries = entries.clone();
                 this.run_op(
@@ -1350,12 +1354,16 @@ impl GitApp {
         );
     }
 
-    /// A dialog with Cancel and a red confirm button.
+    /// A dialog with Cancel and a confirm button of the kind `ok_variant`:
+    /// `Danger` (red) for an action that loses work, `Primary` for a safe
+    /// one, such as a restore that Activity can undo.
+    #[allow(clippy::too_many_arguments)]
     fn confirm(
         &self,
         title: &str,
         body: String,
         ok: &str,
+        ok_variant: ButtonVariant,
         on_ok: impl Fn(&mut GitApp, &mut Context<GitApp>) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1370,13 +1378,9 @@ impl GitApp {
                 .title(title.clone())
                 .w(px(420.))
                 .child(div().text_size(px(13.)).child(body.clone()))
-                .footer(dialog_footer(
-                    ok.clone(),
-                    ButtonVariant::Danger,
-                    move |_, cx| {
-                        this.update(cx, |app, cx| on_ok(app, cx));
-                    },
-                ))
+                .footer(dialog_footer(ok.clone(), ok_variant, move |_, cx| {
+                    this.update(cx, |app, cx| on_ok(app, cx));
+                }))
         });
     }
 

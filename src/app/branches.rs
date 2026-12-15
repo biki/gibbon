@@ -226,6 +226,7 @@ impl GitApp {
             "Delete tag?",
             format!("This deletes the local tag {name}. A tag on a remote stays."),
             "Delete",
+            ButtonVariant::Danger,
             move |this, cx| {
                 let name = name.clone();
                 let done = format!("Deleted the tag {name}");
@@ -253,6 +254,7 @@ impl GitApp {
             "Delete branch?",
             format!("This deletes the local branch {name}. Its remote branch stays."),
             "Delete",
+            ButtonVariant::Danger,
             move |this, cx| this.delete_branch(name.clone(), cx),
             window,
             cx,
@@ -274,6 +276,7 @@ impl GitApp {
                  Local branches stay."
             ),
             "Delete",
+            ButtonVariant::Danger,
             move |this, cx| {
                 let refname = refname.clone();
                 this.run_op(
@@ -316,6 +319,7 @@ impl GitApp {
                                  Delete it anyway? You lose those commits."
                             ),
                             "Delete anyway",
+                            ButtonVariant::Danger,
                             move |this, cx| {
                                 let n = n.clone();
                                 this.run_op(

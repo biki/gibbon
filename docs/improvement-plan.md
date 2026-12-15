@@ -193,7 +193,7 @@ a review and the cards of Agents need the pointer.
   dashboard has the pattern in `src/app/focus.rs` (`link_row`).
 - Add Space to stage or unstage the selected file, and Enter to open.
 
-### B2. One role for each button style — P1 (checked, medium)
+### B2. One role for each button style — P1 (checked, medium) — done
 
 The same kind of action has three looks:
 
@@ -213,7 +213,7 @@ The same kind of action has three looks:
 - Give a `quiet()` button a resting cue: an icon, or the hover fill at
   low opacity.
 
-### B3. Mark destructive actions where you start them — P1 (checked, small)
+### B3. Mark destructive actions where you start them — P1 (checked, small) — done
 
 "Discard" is beside "Stage hunk" with the same look
 (`src/app/diff.rs`). "Discard all" is between "Stash" and "Stage all"

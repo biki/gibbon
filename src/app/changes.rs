@@ -287,9 +287,7 @@ impl GitApp {
                 h_flex()
                     .gap_2()
                     .child(
-                        button("pick-continue")
-                            .primary()
-                            .large()
+                        primary("pick-continue")
                             .label("Continue")
                             .off(conflicts > 0 || self.busy.is_some())
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -303,8 +301,7 @@ impl GitApp {
                     )
                     .when(p.can_skip(), |d| {
                         d.child(
-                            button("paused-skip")
-                                .large()
+                            secondary("paused-skip")
                                 .label("Skip")
                                 .tooltip("Leave this commit out and go on")
                                 .off(self.busy.is_some())
@@ -319,8 +316,7 @@ impl GitApp {
                         )
                     })
                     .child(
-                        button("pick-abort")
-                            .large()
+                        secondary("pick-abort")
                             .label("Abort")
                             .off(self.busy.is_some())
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -346,7 +342,7 @@ impl GitApp {
                 .w_full()
                 .h(px(30.))
                 .px_2()
-                .gap_2()
+                .gap_1()
                 .text_size(px(11.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(muted)
@@ -357,20 +353,14 @@ impl GitApp {
                 }))
                 .when(!staged, |d| {
                     d.child(
-                        button(("stash", ix))
-                            .ghost()
-                            .large()
-                            .label("Stash")
+                        quiet(("stash", ix), IconName::Archive, "Stash")
                             .tooltip("Stash all changes  ⌥⌘S")
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.stash_dialog(window, cx)),
                             ),
                     )
                     .child(
-                        button(("discard-all", ix))
-                            .ghost()
-                            .large()
-                            .label("Discard all")
+                        quiet_danger(("discard-all", ix), IconName::Trash, "Discard all", cx)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 let entries: Vec<StatusEntry> = this
                                     .status
@@ -381,28 +371,35 @@ impl GitApp {
                                 this.confirm_discard_files(entries, window, cx)
                             })),
                     )
+                    // Keeps the destructive action apart from staging.
+                    .child(div().w_px().h(px(16.)).mx_1().bg(t.colors.border))
                 })
                 .child(
-                    button(("stage-all", ix))
-                        .ghost()
-                        .large()
-                        .label(if staged { "Unstage all" } else { "Stage all" })
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            let label = if staged { "Unstaging…" } else { "Staging…" };
-                            this.run_op(
-                                label,
-                                None,
-                                move |repo| {
-                                    if staged {
-                                        git::unstage_all(repo)
-                                    } else {
-                                        git::stage_all(repo)
-                                    }
-                                    .map(|_| String::new())
-                                },
-                                cx,
-                            )
-                        })),
+                    quiet(
+                        ("stage-all", ix),
+                        if staged {
+                            IconName::Minus
+                        } else {
+                            IconName::Plus
+                        },
+                        if staged { "Unstage all" } else { "Stage all" },
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let label = if staged { "Unstaging…" } else { "Staging…" };
+                        this.run_op(
+                            label,
+                            None,
+                            move |repo| {
+                                if staged {
+                                    git::unstage_all(repo)
+                                } else {
+                                    git::stage_all(repo)
+                                }
+                                .map(|_| String::new())
+                            },
+                            cx,
+                        )
+                    })),
                 )
                 .into_any_element(),
             Row::File {

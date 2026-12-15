@@ -240,6 +240,7 @@ impl GitApp {
                      with the other worktrees whose folders are gone."
                 ),
                 "Forget",
+                ButtonVariant::Danger,
                 |this, cx| {
                     this.run_op(
                         "Pruning…",
@@ -272,6 +273,7 @@ impl GitApp {
             "Remove worktree?",
             body,
             "Remove",
+            ButtonVariant::Danger,
             move |this, cx| this.remove_worktree(wt.clone(), changed > 0, with_branch, cx),
             window,
             cx,

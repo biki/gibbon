@@ -137,9 +137,7 @@ impl GitApp {
                     ))),
             )
             .child(
-                button("rebase-cancel")
-                    .ghost()
-                    .large()
+                secondary("rebase-cancel")
                     .label("Cancel")
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.rebase = None;
@@ -148,9 +146,7 @@ impl GitApp {
                     })),
             )
             .child(
-                button("rebase-run")
-                    .primary()
-                    .large()
+                primary("rebase-run")
                     .label("Start Rebase")
                     .off(problem.is_some() || self.busy.is_some())
                     .on_click(cx.listener(|this, _, _, cx| this.run_rebase(cx))),

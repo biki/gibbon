@@ -6,6 +6,11 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Buttons have three roles: filled for the main action, outline beside it, text with an icon in rows
+- Discard, Discard all and Drop show a red icon, and the Restore dialog confirms with a gold button
+
 ## [0.5.0] - 2026-10-21
 
 ### Added

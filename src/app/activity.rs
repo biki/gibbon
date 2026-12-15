@@ -465,6 +465,7 @@ impl GitApp {
                     &format!("Restore {branch}?"),
                     body,
                     "Restore",
+                    ButtonVariant::Primary,
                     move |this, cx| {
                         let (refname, to, now_at, dir) =
                             (refname.clone(), to.clone(), now_at.clone(), dir.clone());

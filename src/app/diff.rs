@@ -959,31 +959,23 @@ impl GitApp {
                     .child(format!("{n} line{} selected", history::plural(n))),
             )
             .child(
-                button("sel-clear")
-                    .ghost()
-                    .large()
-                    .label("Clear")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.line_sel.clear();
-                        cx.notify();
-                    })),
+                quiet("sel-clear", IconName::X, "Clear").on_click(cx.listener(|this, _, _, cx| {
+                    this.line_sel.clear();
+                    cx.notify();
+                })),
             )
             .when(!staged, |d| {
                 d.child(
-                    button("sel-discard")
-                        .large()
-                        .danger()
-                        .label("Discard lines")
-                        .on_click(cx.listener(|this, _, window, cx| {
+                    quiet_danger("sel-discard", IconName::Trash, "Discard lines", cx).on_click(
+                        cx.listener(|this, _, window, cx| {
                             let chosen = this.line_sel.clone();
                             this.confirm_discard_lines(chosen, window, cx)
-                        })),
+                        }),
+                    ),
                 )
             })
             .child(
-                button("sel-stage")
-                    .large()
-                    .primary()
+                primary("sel-stage")
                     .label(if staged {
                         "Unstage lines"
                     } else {
@@ -1031,36 +1023,40 @@ impl GitApp {
             .when(partial, |d| {
                 d.when(!staged, |d| {
                     d.child(
-                        button(("hunk-discard", i))
+                        quiet_danger(("hunk-discard", i), IconName::Trash, "Discard", cx)
                             .font_family(crate::theme::ui_font(cx))
-                            .ghost()
-                            .large()
                             .h(button_h)
-                            .label("Discard")
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 if let Some(f) = this.change_diff.clone() {
                                     this.confirm_discard_lines(hunk_lines(&f, i), window, cx)
                                 }
                             })),
                     )
+                    // Keeps the destructive action apart from staging.
+                    .child(div().w_px().h(px(line_h - 6.)).mx_1().bg(t.colors.border))
                 })
                 .child(
-                    button(("hunk-stage", i))
-                        .font_family(crate::theme::ui_font(cx))
-                        .ghost()
-                        .large()
-                        .h(button_h)
-                        .label(if staged { "Unstage hunk" } else { "Stage hunk" })
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(f) = this.change_diff.clone() {
-                                let op = if staged {
-                                    PatchOp::Unstage
-                                } else {
-                                    PatchOp::Stage
-                                };
-                                this.apply_lines(hunk_lines(&f, i), op, cx)
-                            }
-                        })),
+                    quiet(
+                        ("hunk-stage", i),
+                        if staged {
+                            IconName::Minus
+                        } else {
+                            IconName::Plus
+                        },
+                        if staged { "Unstage hunk" } else { "Stage hunk" },
+                    )
+                    .font_family(crate::theme::ui_font(cx))
+                    .h(button_h)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(f) = this.change_diff.clone() {
+                            let op = if staged {
+                                PatchOp::Unstage
+                            } else {
+                                PatchOp::Stage
+                            };
+                            this.apply_lines(hunk_lines(&f, i), op, cx)
+                        }
+                    })),
                 )
             })
             .into_any_element()

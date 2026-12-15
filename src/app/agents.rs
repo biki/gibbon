@@ -679,12 +679,7 @@ impl GitApp {
         let current = self.current_worktree == Some(wi);
         let can_remove = !w.main && !current && !w.locked;
         let this = cx.entity();
-        let label = |icon: IconName, text: &'static str| {
-            h_flex()
-                .gap_1()
-                .child(Icon::new(icon).size(px(12.)))
-                .child(text)
-        };
+        let label = icon_label;
         let mut row = h_flex()
             .gap_1p5()
             .pt_3()
@@ -693,8 +688,7 @@ impl GitApp {
         if w.prunable {
             let (app, wt) = (this.clone(), w.clone());
             row = row.child(
-                button(("agent-forget", wi))
-                    .large()
+                secondary(("agent-forget", wi))
                     .child(label(IconName::FolderX, "Forget…"))
                     .on_click(move |_, window, cx| {
                         let wt = wt.clone();
@@ -709,8 +703,7 @@ impl GitApp {
                 .get(&w.path)
                 .is_some_and(|(_, i)| i.changed > 0 || i.ahead > 0);
             let (app, wt) = (this.clone(), w.clone());
-            let review = button(("agent-review", wi))
-                .large()
+            let review = secondary(("agent-review", wi))
                 .when(state == Some(AgentState::Ready), |b| b.primary())
                 .off(w.head.is_none() || !has_work)
                 .child(label(IconName::GitCompare, "Review"))
@@ -719,8 +712,7 @@ impl GitApp {
                     app.update(cx, |app, cx| app.start_worktree_review(&wt, cx));
                 });
             let (app, path) = (this.clone(), w.path.clone());
-            let open = button(("agent-open", wi))
-                .large()
+            let open = secondary(("agent-open", wi))
                 .child(if current {
                     label(IconName::FilePen, "Changes")
                 } else {
@@ -743,8 +735,7 @@ impl GitApp {
                     self.head_name()
                 );
                 row = row.child(
-                    button(("agent-commits", wi))
-                        .large()
+                    secondary(("agent-commits", wi))
                         .child(label(IconName::GitCommitVertical, "Commits"))
                         .tooltip(tip)
                         .on_click(move |_, _, cx| {

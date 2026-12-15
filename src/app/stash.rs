@@ -112,6 +112,7 @@ impl GitApp {
             "Drop stash?",
             "This deletes the stash and its changes. You cannot undo it.".into(),
             "Drop",
+            ButtonVariant::Danger,
             move |this, cx| {
                 // The later stashes move up one index: the view would
                 // show the next stash under the old number.
@@ -174,27 +175,21 @@ impl GitApp {
                     ))),
             )
             .child(
-                button("stash-drop")
-                    .ghost()
-                    .large()
-                    .label("Drop…")
+                quiet_danger("stash-drop", IconName::Trash, "Drop…", cx)
                     .off(busy)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.drop_stash_dialog(index, window, cx)
                     })),
             )
             .child(
-                button("stash-apply")
-                    .large()
+                secondary("stash-apply")
                     .label("Apply")
                     .tooltip("Apply the changes and keep the stash")
                     .off(busy)
                     .on_click(cx.listener(move |this, _, _, cx| this.stash_op(index, false, cx))),
             )
             .child(
-                button("stash-pop")
-                    .primary()
-                    .large()
+                primary("stash-pop")
                     .label("Pop")
                     .tooltip("Apply the changes and delete the stash")
                     .off(busy)

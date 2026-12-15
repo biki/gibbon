@@ -268,24 +268,14 @@ impl GitApp {
                         }),
                 )
                 .child(
-                    button("back-to-head")
-                        .ghost()
-                        .large()
-                        .label(format!("Back to {head}"))
-                        .on_click(
-                            cx.listener(|this, _, _, cx| this.show_target(LogTarget::Head, cx)),
-                        ),
+                    quiet("back-to-head", IconName::Undo2, format!("Back to {head}")).on_click(
+                        cx.listener(|this, _, _, cx| this.show_target(LogTarget::Head, cx)),
+                    ),
                 )
                 .child({
                     let (target, pr) = (target.to_string(), pr.cloned());
-                    button("review-branch")
-                        .large()
-                        .child(
-                            h_flex()
-                                .gap_1p5()
-                                .child(Icon::new(IconName::GitCompare).size(px(14.)))
-                                .child("Review Changes"),
-                        )
+                    secondary("review-branch")
+                        .child(icon_label(IconName::GitCompare, "Review Changes"))
                         .tooltip("All changes of the branch as one diff")
                         .on_click(cx.listener(move |this, _, _, cx| match &pr {
                             Some(pr) => this.start_pr_review(pr, cx),
@@ -293,20 +283,16 @@ impl GitApp {
                         }))
                 })
                 .child(
-                    button("pick")
-                        .primary()
-                        .large()
+                    primary("pick")
                         .off(chosen == 0 || self.busy.is_some())
-                        .child(
-                            h_flex()
-                                .gap_1p5()
-                                .child(Icon::new(IconName::Cherry).size(px(14.)))
-                                .child(if chosen == 0 {
-                                    format!("Pick into {head}")
-                                } else {
-                                    format!("Pick {chosen} into {head}")
-                                }),
-                        )
+                        .child(icon_label(
+                            IconName::Cherry,
+                            if chosen == 0 {
+                                format!("Pick into {head}")
+                            } else {
+                                format!("Pick {chosen} into {head}")
+                            },
+                        ))
                         .tooltip("Select commits with click, ⌘-click or ⇧-click")
                         .on_click(cx.listener(|this, _, _, cx| this.pick_selected(cx))),
                 )
@@ -590,6 +576,7 @@ impl GitApp {
                 plural(lost)
             ),
             "Reset",
+            ButtonVariant::Danger,
             run,
             window,
             cx,
