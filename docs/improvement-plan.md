@@ -292,6 +292,10 @@ The rows of the palette show no key (`src/app/palette.rs`). "Fetch" has
 
 - Show the key of each action at the right of its row.
 
+Code: the palette names the key contexts `Workspace` and `GitApp`, so the
+kit finds the key of each action and shows it at the right of the row.
+Not yet seen in a capture: the screen was locked.
+
 ### B7. A scrim behind dialogs and the palette — P2 (checked, small) — done
 
 The palette and the dialogs lie on content at full contrast. The eye has

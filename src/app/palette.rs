@@ -122,7 +122,14 @@ impl GitApp {
                 .p_0()
                 .close_button(false)
                 .margin_top(px(90.))
-                .child(command)
+                // The rows show the key of their action. The kit looks the
+                // key up in the key context of the palette, and the keys
+                // live in `Workspace` and `GitApp`: name those contexts here.
+                .child(
+                    div()
+                        .key_context("Workspace")
+                        .child(div().key_context("GitApp").child(command)),
+                )
         });
         state.update(cx, |s, cx| s.focus(window, cx));
     }

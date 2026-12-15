@@ -13,6 +13,7 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - An empty search result has a Clear Search button
 - With no local changes, Changes shows the last commit, and Push while the branch is ahead
 - The status bar shows the running operation and its time, with Stop for a fetch, pull or push
+- The command palette shows the shortcut of each action
 
 ### Changed
 
