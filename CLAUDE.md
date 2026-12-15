@@ -30,7 +30,10 @@ A native Git client for macOS in Rust on GPUI (gpui-kit). See README.md.
 ## Layout
 
 - `src/main.rs`: start-up, the window, menus and key bindings.
-- `src/git.rs`: the Git backend. Each call runs the `git` CLI and blocks.
+- `src/git/`: the Git backend. Each call runs the `git` CLI and blocks.
+  One file for each topic: `refs`, `log`, `rebase`, `diff`, `blame`,
+  `status`, `stash`, `branches`, `worktrees`, `reflog`.
+- `src/process.rs`: child processes with a time limit and a stop.
 - `src/github.rs`: pull requests and their checks through the `gh` CLI.
 - `src/clone.rs`: clone a repository with `gh repo clone` or `git clone`.
 - `src/agents.rs`: coding agents that run on this Mac, and their folders.
@@ -67,8 +70,8 @@ A native Git client for macOS in Rust on GPUI (gpui-kit). See README.md.
 Gibbon can discard changes, reset branches, delete branches and push. A
 test or a check run must never change the user's repositories or remotes.
 
-- Tests use `temp_repo` in `src/git.rs`. Never point a test at a real
-  repository.
+- Tests use `temp_repo` in `src/git/test_util.rs`. Never point a test
+  at a real repository.
 - Never call `git::discard`, `git::reset` with `ResetMode::Hard`,
   `git::delete_branch`, `git::delete_remote_branch`, `git::push`,
   `git::push_branch`, `git::push_tag` or `git::remove_worktree` on a real

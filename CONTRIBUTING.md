@@ -90,7 +90,7 @@ A `commit-msg` hook checks every commit locally, and CI checks every push to
 | `settings` | Settings and their dialog |
 | `theme` | Colors and fonts |
 | `watch` | File watcher |
-| `git` | The Git backend in `src/git.rs` |
+| `git` | The Git backend in `src/git/` |
 | `sidebar` | The sidebar |
 | `deps` | Dependency updates (with `build`) |
 

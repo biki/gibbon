@@ -150,11 +150,16 @@ About 20 findings can be worth a fix: `redundant_clone` (9) and
 `needless_pass_by_ref_mut` are `cx` and `window` parameters of GPUI (8 of
 8 in a sample). The others are style (178 long literals, 131 `Self`).
 
-### A10. Split the two largest files (checked, medium)
+### A10. Split the two largest files (checked, medium) — done for `git.rs`
 
 `src/git.rs` has 3527 lines and `src/app/mod.rs` has 2521 lines. Split
 `git.rs` by topic (status, log, diff, branches, stash, worktrees,
 reflog). Move the tests with their code. No change of behavior.
+
+Result: `src/git/` has `mod.rs` (130 lines: running git) and ten topic
+files of 114 to 563 lines, each with its tests, and `test_util.rs`. The
+test count stayed at 108. `src/app/mod.rs` is not split: it holds the
+state of a tab, and a split needs a design of its own.
 
 ### A11. Dashboard code that makes backlog items cheap
 
