@@ -24,6 +24,7 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Code comments have a contrast of 4.5:1 or more, also on added and removed lines
 - In a narrow diff pane the blame column shows only the avatar and the age
 - The icon buttons above a diff are 28 pt, an easier target
+- Dialogs and the palette dim the window behind them
 
 ### Fixed
 

@@ -279,13 +279,17 @@ The rows of the palette show no key (`src/app/palette.rs`). "Fetch" has
 
 - Show the key of each action at the right of its row.
 
-### B7. A scrim behind dialogs and the palette — P2 (checked, small)
+### B7. A scrim behind dialogs and the palette — P2 (checked, small) — done
 
 The palette and the dialogs lie on content at full contrast. The eye has
 two layers of text to read. Check the overlay options of the kit first
 (may need A8).
 
 - Dim the content behind a dialog by about 40 %.
+
+Done with the theme only: the kit draws its dialog overlay in the theme
+color `overlay`. Gibbon sets it to black at 40 % (dark) and 30 % (light).
+It needed no kit upgrade.
 
 ### B8. Settings dialog — P2 (checked, small) — done
 

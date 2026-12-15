@@ -442,6 +442,9 @@ fn config_json(p: &Palette) -> Value {
         ("link", hex(p.accent)),
         ("scrollbar.thumb.background", hexa(p.muted_fg, 0x66)),
         ("window.border", hex(p.border)),
+        // Dims the window behind a dialog or the palette, so only the
+        // dialog reads at full contrast.
+        ("overlay", hexa(0x000000, if p.light { 0x4D } else { 0x66 })),
         ("base.red", hex(p.red)),
         ("base.green", hex(p.green)),
         ("base.yellow", hex(p.yellow)),
