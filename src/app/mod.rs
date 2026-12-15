@@ -328,6 +328,12 @@ pub struct GitApp {
     /// Closed folders of the file trees: (list, folder path).
     collapsed_dirs: HashSet<(&'static str, String)>,
     busy: Option<SharedString>,
+    /// When the operation of `busy` started, for the time in the status bar.
+    busy_since: Option<Instant>,
+    /// The operation of `busy` talks to a remote: the status bar offers Stop.
+    busy_net: bool,
+    /// Renders the status bar each second while an operation runs.
+    _busy_tick: Option<Task<()>>,
     log_scroll: UniformListScrollHandle,
     side_scroll: UniformListScrollHandle,
     /// The scroll state of each diff view, by its list id.
@@ -495,6 +501,9 @@ impl GitApp {
             expanded: HashSet::new(),
             collapsed_dirs: HashSet::new(),
             busy: None,
+            busy_since: None,
+            busy_net: false,
+            _busy_tick: None,
             log_scroll: UniformListScrollHandle::new(),
             side_scroll: UniformListScrollHandle::new(),
             diff_scroll: HashMap::new(),
@@ -533,7 +542,48 @@ impl GitApp {
         if self.busy.is_some() != busy.is_some() {
             cx.emit(AppEvent::Busy(busy.is_some()));
         }
+        if busy.is_some() {
+            self.busy_since = Some(Instant::now());
+            self._busy_tick = Some(cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_secs(1))
+                        .await;
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        break;
+                    }
+                }
+            }));
+        } else {
+            self.busy_since = None;
+            self.busy_net = false;
+            self._busy_tick = None;
+        }
         self.busy = busy;
+    }
+
+    /// Run a fetch, pull or push: like `run_op`, with Stop in the status
+    /// bar.
+    fn run_net_op(
+        &mut self,
+        label: &str,
+        ok_msg: Option<String>,
+        op: impl FnOnce(&Repo) -> anyhow::Result<String> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if self.busy.is_some() {
+            return;
+        }
+        self.run_op(label, ok_msg, op, cx);
+        self.busy_net = self.busy.is_some();
+    }
+
+    /// Stop the fetch, pull or push of this tab, and the automatic fetch.
+    fn stop_network(&mut self, cx: &mut Context<Self>) {
+        if let Some(repo) = &self.repo {
+            git::stop_network(repo);
+        }
+        cx.notify();
     }
 
     // -----------------------------------------------------------------------
@@ -1709,7 +1759,7 @@ impl GitApp {
         if self.repo.is_some() && self.busy.is_none() {
             self.fetched_at = Some(Instant::now());
         }
-        self.run_op(
+        self.run_net_op(
             "Fetching…",
             Some("Fetched all remotes".into()),
             git::fetch,
@@ -1866,12 +1916,12 @@ impl GitApp {
     }
 
     fn pull(&mut self, cx: &mut Context<Self>) {
-        self.run_op("Pulling…", Some("Pulled".into()), git::pull, cx);
+        self.run_net_op("Pulling…", Some("Pulled".into()), git::pull, cx);
     }
 
     fn push(&mut self, cx: &mut Context<Self>) {
         let head = self.head.clone();
-        self.run_op(
+        self.run_net_op(
             "Pushing…",
             Some("Pushed".into()),
             move |repo| git::push(repo, &head),
@@ -2179,6 +2229,16 @@ impl GitApp {
         } else {
             format!("{} commits", fmt_int(n))
         };
+        // What runs now: its label, its time, and Stop for the network.
+        let running = match (&self.busy, self.auto_fetching.is_some()) {
+            (Some(label), _) => Some((
+                label.clone(),
+                self.busy_since.map(|at| at.elapsed().as_secs()),
+                self.busy_net,
+            )),
+            (None, true) => Some(("Fetching…".into(), None, true)),
+            (None, false) => None,
+        };
         h_flex()
             .h(px(26.))
             .flex_none()
@@ -2189,6 +2249,34 @@ impl GitApp {
             .bg(t.colors.status_bar)
             .text_size(px(11.))
             .text_color(t.colors.muted_foreground)
+            .when_some(running, |d, (label, secs, net)| {
+                d.child(
+                    h_flex()
+                        .flex_none()
+                        .gap_1p5()
+                        .text_color(t.colors.foreground)
+                        .child(busy_spinner(t.colors.muted_foreground).with_size(px(12.)))
+                        .child(label)
+                        // A short operation shows no time.
+                        .when_some(secs.filter(|&s| s >= 2), |d, s| {
+                            d.child(
+                                div()
+                                    .text_color(t.colors.muted_foreground)
+                                    .child(format!("{s} s")),
+                            )
+                        })
+                        .when(net, |d| {
+                            d.child(
+                                button("stop-network")
+                                    .ghost()
+                                    .xsmall()
+                                    .label("Stop")
+                                    .tooltip("Stop the fetch, pull or push")
+                                    .on_click(cx.listener(|this, _, _, cx| this.stop_network(cx))),
+                            )
+                        }),
+                )
+            })
             .child(div().flex_1().truncate().child(path))
             .when(self.repo.is_some(), |d| d.child(commits))
             .when_some(self.head.sha.as_ref(), |d, sha| {

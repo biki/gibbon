@@ -146,11 +146,16 @@ fn command(args: &[&str]) -> Command {
     cmd
 }
 
+/// A `gh` command that runs longer than this stops: GitHub does not answer.
+const GH_LIMIT: std::time::Duration = std::time::Duration::from_secs(120);
+
 fn gh(repo: &Repo, args: &[&str]) -> Result<String> {
-    let out = command(args)
-        .current_dir(&repo.root)
-        .output()
-        .context(NOT_INSTALLED)?;
+    let out = crate::process::output(command(args), &repo.root, GH_LIMIT).map_err(|e| {
+        match e.downcast_ref::<std::io::Error>() {
+            Some(io) if io.kind() == std::io::ErrorKind::NotFound => anyhow::anyhow!(NOT_INSTALLED),
+            _ => e,
+        }
+    })?;
     if !out.status.success() {
         bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
     }

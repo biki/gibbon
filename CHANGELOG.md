@@ -12,6 +12,7 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Hide the sidebar with ⌘\ or View › Sidebar
 - An empty search result has a Clear Search button
 - With no local changes, Changes shows the last commit, and Push while the branch is ahead
+- The status bar shows the running operation and its time, with Stop for a fetch, pull or push
 
 ### Changed
 
@@ -31,6 +32,7 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Settings keep the tab bar in sight, scroll under the title and fade where more is below
 - The initials in avatars are readable in light mode
 - Gibbon opens again on the display where you left it, also a display left of or above the main one
+- Fetch, pull and push stop after 5 minutes, gh after 2, so a dead remote cannot block a tab
 
 ## [0.5.0] - 2026-10-21
 

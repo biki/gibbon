@@ -90,7 +90,7 @@ display. Seen once: a session with `x: -3300` opened on the main display.
 - Add `GIBBON_DISPLAY=<name>` for check runs, as `DASH_DISPLAY`
   (`wanted_display`, `display_named`). Document it in the README table.
 
-### A6. Time limit and stop for network commands (inferred, medium)
+### A6. Time limit and stop for network commands (inferred, medium) — done
 
 `git` and `gh` run with `.output()` and no time limit (`src/git.rs:54`,
 `src/github.rs:149`). While a command runs, `run_op` refuses each other
@@ -244,7 +244,7 @@ sidebar keeps its full width.
   the Author column keeps its full width. Shrink Author to the avatar
   first.
 
-### B5. Progress and stop for network commands — P2 (inferred, medium)
+### B5. Progress and stop for network commands — P2 (inferred, medium) — done
 
 A fetch, pull or push shows only the spinner in the tab. It has no
 label in sight, no elapsed time and no stop. Needs A6.

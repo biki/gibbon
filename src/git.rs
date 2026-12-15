@@ -35,6 +35,24 @@ impl Repo {
     fn git(&self, args: &[&str]) -> Result<String> {
         run_in(&self.root, args)
     }
+
+    /// A git command that talks to a remote: it has a time limit, and
+    /// `stop_network` ends it.
+    fn git_net(&self, args: &[&str]) -> Result<String> {
+        let out = crate::process::output(command(&self.root, args), &self.root, NET_LIMIT)
+            .with_context(|| format!("git {}", args.join(" ")))?;
+        finish(out)
+    }
+}
+
+/// A fetch, pull or push that runs longer than this stops: the remote does
+/// not answer.
+const NET_LIMIT: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// Stop the fetch, pull or push that runs in `repo`. Returns whether one
+/// ran.
+pub fn stop_network(repo: &Repo) -> bool {
+    crate::process::stop_in(&repo.root)
 }
 
 fn command(dir: &Path, args: &[&str]) -> Command {
@@ -63,6 +81,11 @@ fn run_env(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<String> {
     let out = cmd
         .output()
         .with_context(|| format!("could not start git {}", args.join(" ")))?;
+    finish(out)
+}
+
+/// The standard output of a git command, or its error message.
+fn finish(out: std::process::Output) -> Result<String> {
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
         let msg = if err.is_empty() {
@@ -1831,7 +1854,7 @@ pub fn delete_remote_branch(repo: &Repo, refname: &str) -> Result<()> {
     let (remote, branch) = remote_branch(repo, refname)?;
     // The full name, so a tag with the same name cannot make it ambiguous.
     let spec = format!("refs/heads/{branch}");
-    match repo.git(&["push", remote.as_str(), "--delete", spec.as_str()]) {
+    match repo.git_net(&["push", remote.as_str(), "--delete", spec.as_str()]) {
         Ok(_) => Ok(()),
         Err(e) if e.to_string().contains("remote ref does not exist") => {
             repo.git(&["update-ref", "-d", refname]).map(|_| ())
@@ -1856,7 +1879,8 @@ pub fn remotes(repo: &Repo) -> Result<Vec<(String, String)>> {
 }
 
 pub fn fetch_refspec(repo: &Repo, remote: &str, spec: &str) -> Result<()> {
-    repo.git(&["fetch", "--no-tags", remote, spec]).map(|_| ())
+    repo.git_net(&["fetch", "--no-tags", remote, spec])
+        .map(|_| ())
 }
 
 /// The remote of `branch`, else `origin`, else the first remote.
@@ -1879,7 +1903,7 @@ fn remote_of(repo: &Repo, branch: Option<&str>) -> Result<String> {
 /// Push a branch and set its upstream (to the first remote without one).
 pub fn push_branch(repo: &Repo, branch: &str) -> Result<()> {
     let remote = remote_of(repo, Some(branch))?;
-    repo.git(&["push", "-u", remote.as_str(), branch])
+    repo.git_net(&["push", "-u", remote.as_str(), branch])
         .map(|_| ())
 }
 
@@ -1911,21 +1935,21 @@ pub fn delete_tag(repo: &Repo, name: &str) -> Result<()> {
 pub fn push_tag(repo: &Repo, name: &str, head: &HeadInfo) -> Result<String> {
     let remote = remote_of(repo, head.branch.as_deref())?;
     let spec = format!("refs/tags/{name}");
-    repo.git(&["push", remote.as_str(), spec.as_str()])?;
+    repo.git_net(&["push", remote.as_str(), spec.as_str()])?;
     Ok(remote)
 }
 
 pub fn fetch(repo: &Repo) -> Result<String> {
-    repo.git(&["fetch", "--all", "--prune"])
+    repo.git_net(&["fetch", "--all", "--prune"])
 }
 
 pub fn pull(repo: &Repo) -> Result<String> {
-    repo.git(&["pull"])
+    repo.git_net(&["pull"])
 }
 
 pub fn push(repo: &Repo, head: &HeadInfo) -> Result<String> {
     if head.upstream.is_some() {
-        return repo.git(&["push"]);
+        return repo.git_net(&["push"]);
     }
     let remote = repo
         .git(&["remote"])?
@@ -1933,7 +1957,7 @@ pub fn push(repo: &Repo, head: &HeadInfo) -> Result<String> {
         .next()
         .map(str::to_string)
         .ok_or_else(|| anyhow!("This repository has no remote."))?;
-    repo.git(&["push", "-u", remote.as_str(), "HEAD"])
+    repo.git_net(&["push", "-u", remote.as_str(), "HEAD"])
 }
 
 /// The branch that other branches start from: the default branch of a
