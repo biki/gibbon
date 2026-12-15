@@ -2347,8 +2347,6 @@ pub(super) fn segmented<L: Into<Segment> + Copy, T: Copy + PartialEq + 'static>(
         }))
 }
 
-/// The turning circle that shows a git operation runs. It stands still when
-/// macOS reduces motion.
 /// A one-line text field. The kit's fields have text smaller than the rows
 /// (0.875 rem). These have the text of the rows and are at least 2 rem
 /// high, so they scale with the UI size. Buttons with text use the kit's
@@ -2360,6 +2358,8 @@ fn field(state: &Entity<InputState>) -> Input {
         .text_size(rems(1.))
 }
 
+/// The turning circle that shows a git operation runs. It stands still when
+/// macOS reduces motion.
 fn busy_spinner(color: Hsla) -> Spinner {
     Spinner::new()
         .icon(Icon::new(IconName::LoaderCircle))

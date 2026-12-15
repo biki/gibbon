@@ -70,8 +70,8 @@ The dashboard has the skill and 5 agents under `.claude/` (its commit
 
 ### A4. Small corrections (checked, very small)
 
-- `src/app/mod.rs:2350`: the doc comment of `busy_spinner` is on `field`.
-  Move it.
+- Done: `src/app/mod.rs:2350`: the doc comment of `busy_spinner` is on
+  `field`. Move it.
 - `docs/screenshots` are from 2026-10-01. Version 0.4.0 changed the size
   of fields and buttons. Run `scripts/screenshots.sh` after Part B.
 
