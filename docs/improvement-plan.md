@@ -278,7 +278,7 @@ status message.
   the body under a fixed title.
 - Label both previews ("Preview"), in muted text.
 
-### B9. Agents cards — P2 (checked, small)
+### B9. Agents cards — P2 (checked, small) — done
 
 All cards have the height of the tallest. A card with no changes has an
 empty band between its text and its counts. The tooltip of a disabled

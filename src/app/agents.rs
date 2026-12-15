@@ -521,7 +521,6 @@ impl GitApp {
                 .child("Loading…")
                 .into_any_element(),
             (false, Some(i)) => v_flex()
-                .flex_1()
                 .gap_2()
                 .child(self.commit_line(w, i, cx))
                 .child(self.file_lines(i, now, cx))
@@ -589,14 +588,17 @@ impl GitApp {
     /// The changed files that changed last, with how long ago.
     fn file_lines(&self, i: &WorktreeInfo, now: i64, cx: &App) -> impl IntoElement {
         let muted = cx.theme().colors.muted_foreground;
-        let area = v_flex().h(px(FILE_ROW_H * CARD_FILES as f32));
+        let area = v_flex();
         if i.changed == 0 {
-            return area
-                .justify_center()
-                .items_center()
-                .text_size(px(12.))
-                .text_color(muted)
-                .child("No uncommitted changes");
+            return area.child(
+                div()
+                    .h(px(FILE_ROW_H))
+                    .flex()
+                    .items_center()
+                    .text_size(px(12.))
+                    .text_color(muted)
+                    .child("No uncommitted changes"),
+            );
         }
         // The last row says how many more there are.
         let shown = if i.changed > CARD_FILES {
@@ -710,7 +712,10 @@ impl GitApp {
         let can_remove = !w.main && !current && !w.locked;
         let this = cx.entity();
         let label = icon_label;
+        // The buttons close the card. A card in a row of taller cards has
+        // its space above them, not between its files and its counts.
         let mut row = h_flex()
+            .mt_auto()
             .gap_1p5()
             .pt_3()
             .border_t_1()
@@ -732,12 +737,24 @@ impl GitApp {
                 .worktree_info
                 .get(&w.path)
                 .is_some_and(|(_, i)| i.changed > 0 || i.ahead > 0);
+            // A disabled button says why.
+            let review_tip: SharedString = if w.head.is_none() {
+                "Nothing to review: the worktree has no commit yet".into()
+            } else if !has_work {
+                format!(
+                    "Nothing to review: no commits ahead of {} and no uncommitted changes",
+                    self.base_name_of(w)
+                )
+                .into()
+            } else {
+                "Review the branch and its uncommitted changes as one diff".into()
+            };
             let (app, wt) = (this.clone(), w.clone());
             let review = secondary(("agent-review", wi))
                 .when(state == Some(AgentState::Ready), |b| b.primary())
                 .off(w.head.is_none() || !has_work)
                 .child(label(IconName::GitCompare, "Review"))
-                .tooltip("Review the branch and its uncommitted changes as one diff")
+                .tooltip(review_tip)
                 .on_click(move |_, _, cx| {
                     app.update(cx, |app, cx| app.start_worktree_review(&wt, cx));
                 });

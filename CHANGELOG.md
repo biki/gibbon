@@ -16,6 +16,7 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Buttons have three roles: filled for the main action, outline beside it, text with an icon in rows
 - Discard, Discard all and Drop show a red icon, and the Restore dialog confirms with a gold button
 - The font previews in Settings have a Preview label
+- Agents cards put the counts under the files, and a disabled Review says why in its tooltip
 
 ### Fixed
 
