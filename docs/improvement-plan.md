@@ -266,7 +266,7 @@ two layers of text to read. Check the overlay options of the kit first
 
 - Dim the content behind a dialog by about 40 %.
 
-### B8. Settings dialog — P2 (checked, small)
+### B8. Settings dialog — P2 (checked, small) — done
 
 At a window height of 760 the dialog starts above the tab bar and ends
 below the window. The last section ("Diffs") is cut, with no cue that

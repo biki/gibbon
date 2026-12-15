@@ -11,9 +11,18 @@ const CODE_SIZES: [(&str, f32); 4] = [("11", 11.), ("12", 12.), ("13", 13.), ("1
 /// Minutes between automatic fetches.
 const FETCH_EVERY: [(&str, u32); 4] = [("Off", 0), ("5 min", 5), ("10 min", 10), ("30 min", 30)];
 
+/// The space above the dialog: the tab bar stays in sight.
+const TOP: f32 = 56.;
+/// The space below the dialog.
+const BOTTOM: f32 = 24.;
+/// The title of the dialog and the padding around the body.
+const CHROME: f32 = 72.;
+
 /// The settings dialog. It needs no repository.
 pub(super) fn open_settings(window: &mut Window, cx: &mut App) {
-    window.open_dialog(cx, |dialog, _, cx| {
+    let scroll = ScrollHandle::new();
+    let more_below = Rc::new(std::cell::Cell::new(false));
+    window.open_dialog(cx, move |dialog, window, cx| {
         let s = settings::get(cx).clone();
         let muted = cx.theme().colors.muted_foreground;
         let row = |label: &'static str, hint: &'static str, control: AnyElement| {
@@ -94,75 +103,143 @@ pub(super) fn open_settings(window: &mut Window, cx: &mut App) {
                 .children(preview)
         };
         let preview = |family: &'static str, size: f32, text: &'static str| {
-            div()
+            h_flex()
                 .px_2()
                 .py_1p5()
+                .gap_3()
                 .rounded(px(6.))
                 .bg(cx.theme().colors.muted)
-                .font_family(family)
-                .text_size(px(size))
-                .truncate()
-                .child(text)
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(11.))
+                        .text_color(muted)
+                        .child("Preview"),
+                )
+                .child(
+                    div()
+                        .min_w_0()
+                        .font_family(family)
+                        .text_size(px(size))
+                        .truncate()
+                        .child(text),
+                )
                 .into_any_element()
         };
-        dialog.title("Settings").w(px(640.)).child(
-            v_flex()
-                .child(row(
-                    "Appearance",
-                    "Follow macOS, or keep one look.",
-                    appearance.into_any_element(),
-                ))
-                .child(section(
-                    "Theme",
-                    scheme_grid(theme::current(cx).id, theme::palette(cx).light, cx),
-                    None,
-                ))
-                .child(section(
-                    "Interface font",
-                    font_grid("ui-font", fonts::UI_FONTS, ui_font.id, false, cx),
-                    Some(preview(
-                        ui_font.family,
-                        s.ui_size,
-                        "Browsing feature/login · you stay on main · 3 commits to pick",
-                    )),
-                ))
-                .child(section(
-                    "Code font",
-                    font_grid("code-font", fonts::CODE_FONTS, code_font.id, true, cx),
-                    Some(preview(
-                        code_font.family,
-                        s.code_size,
-                        ".unwrap_or(3000); // Il1| O0 {} => != <=",
-                    )),
-                ))
-                .child(row(
-                    "Interface text",
-                    "Size of the text around the app.",
-                    ui.into_any_element(),
-                ))
-                .child(row(
-                    "Code text",
-                    "Size of the text in diffs.",
-                    code.into_any_element(),
-                ))
-                .child(row("Diffs", "How diffs open.", diff.into_any_element()))
-                .child(row(
-                    "Long lines",
-                    "Scroll sideways to see them, or wrap them.",
-                    wrap.into_any_element(),
-                ))
-                .child(row(
-                    "Fetch",
-                    "Fetch all remotes on this timer, and when you switch tabs.",
-                    fetch.into_any_element(),
-                ))
-                .child(row(
-                    "Updates",
-                    "Install new releases from GitHub. Restart Gibbon to use one.",
-                    updates.into_any_element(),
+        let body_h = (f32::from(window.viewport_size().height) - TOP - BOTTOM - CHROME).max(160.);
+        let popover = cx.theme().tokens.background;
+        let fade = more_below.get();
+        let body = v_flex()
+            .child(row(
+                "Appearance",
+                "Follow macOS, or keep one look.",
+                appearance.into_any_element(),
+            ))
+            .child(section(
+                "Theme",
+                scheme_grid(theme::current(cx).id, theme::palette(cx).light, cx),
+                None,
+            ))
+            .child(section(
+                "Interface font",
+                font_grid("ui-font", fonts::UI_FONTS, ui_font.id, false, cx),
+                Some(preview(
+                    ui_font.family,
+                    s.ui_size,
+                    "Browsing feature/login · you stay on main · 3 commits to pick",
                 )),
-        )
+            ))
+            .child(section(
+                "Code font",
+                font_grid("code-font", fonts::CODE_FONTS, code_font.id, true, cx),
+                Some(preview(
+                    code_font.family,
+                    s.code_size,
+                    ".unwrap_or(3000); // Il1| O0 {} => != <=",
+                )),
+            ))
+            .child(row(
+                "Interface text",
+                "Size of the text around the app.",
+                ui.into_any_element(),
+            ))
+            .child(row(
+                "Code text",
+                "Size of the text in diffs.",
+                code.into_any_element(),
+            ))
+            .child(row("Diffs", "How diffs open.", diff.into_any_element()))
+            .child(row(
+                "Long lines",
+                "Scroll sideways to see them, or wrap them.",
+                wrap.into_any_element(),
+            ))
+            .child(row(
+                "Fetch",
+                "Fetch all remotes on this timer, and when you switch tabs.",
+                fetch.into_any_element(),
+            ))
+            .child(row(
+                "Updates",
+                "Install new releases from GitHub. Restart Gibbon to use one.",
+                updates.into_any_element(),
+            ));
+        // The body scrolls under the title. While more of it is below, a
+        // fade at its bottom edge says so.
+        dialog
+            .title("Settings")
+            .w(px(640.))
+            .margin_top(px(TOP))
+            .child(
+                div()
+                    .relative()
+                    .child(
+                        div()
+                            .id("settings-body")
+                            .max_h(px(body_h))
+                            .overflow_y_scroll()
+                            .track_scroll(&scroll)
+                            .child(body),
+                    )
+                    .child(watch_more_below(scroll.clone(), more_below.clone()))
+                    .when(fade, |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .bottom_0()
+                                .left_0()
+                                .right_0()
+                                .h(px(48.))
+                                .bg(linear_gradient(
+                                    180.,
+                                    linear_color_stop(popover.opacity(0.), 0.),
+                                    linear_color_stop(popover, 1.),
+                                )),
+                        )
+                    }),
+            )
     });
+}
+
+/// An empty layer that checks, after the body has its size, whether more
+/// of it is below the visible part, and renders the dialog again when that
+/// changes.
+fn watch_more_below(
+    scroll: ScrollHandle,
+    more_below: Rc<std::cell::Cell<bool>>,
+) -> impl IntoElement {
+    canvas(
+        move |_, window, cx| {
+            let max = f32::from(scroll.max_offset().y);
+            let now = max > 1. && f32::from(scroll.offset().y) > -(max - 1.);
+            if more_below.replace(now) != now {
+                cx.notify(window.current_view());
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size_0()
 }
 
 /// The frame of a choice in a grid: outlined in the accent while `selected`,

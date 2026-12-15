@@ -15,11 +15,13 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Buttons have three roles: filled for the main action, outline beside it, text with an icon in rows
 - Discard, Discard all and Drop show a red icon, and the Restore dialog confirms with a gold button
+- The font previews in Settings have a Preview label
 
 ### Fixed
 
 - A narrow diff pane keeps the file name and the hunk line, with icons in the place of words
 - In a narrow commit list the Author column gives way before the Description column
+- Settings keep the tab bar in sight, scroll under the title and fade where more is below
 
 ## [0.5.0] - 2026-10-21
 
