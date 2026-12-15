@@ -10,6 +10,8 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Keys in all lists: ↑ ↓ select, ↵ opens, Space stages a file, ⇥ moves to the next list
 - Hide the sidebar with ⌘\ or View › Sidebar
+- An empty search result has a Clear Search button
+- With no local changes, Changes shows the last commit, and Push while the branch is ahead
 
 ### Changed
 
@@ -17,6 +19,7 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Discard, Discard all and Drop show a red icon, and the Restore dialog confirms with a gold button
 - The font previews in Settings have a Preview label
 - Agents cards put the counts under the files, and a disabled Review says why in its tooltip
+- Confirm dialogs: muted body text, details in a smaller second paragraph, ref names on one line
 
 ### Fixed
 

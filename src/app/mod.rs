@@ -1403,12 +1403,12 @@ impl GitApp {
         let on_ok = Rc::new(on_ok);
         let (title, ok): (SharedString, SharedString) =
             (title.to_string().into(), ok.to_string().into());
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_dialog(cx, move |dialog, _, cx| {
             let (this, on_ok) = (this.clone(), on_ok.clone());
             dialog
                 .title(title.clone())
                 .w(px(420.))
-                .child(div().text_size(px(13.)).child(body.clone()))
+                .child(dialog_body(&body, cx))
                 .footer(dialog_footer(ok.clone(), ok_variant, move |_, cx| {
                     this.update(cx, |app, cx| on_ok(app, cx));
                 }))
@@ -2450,6 +2450,28 @@ fn split_size(id: &'static str, default: f32, range: std::ops::Range<f32>, cx: &
         .copied()
         .unwrap_or(default)
         .clamp(range.start, range.end)
+}
+
+/// The body of a confirm dialog, in the muted color under its title. The
+/// first paragraph says what happens. Later paragraphs (after a blank line)
+/// are details, smaller. Words wrap at spaces only, so a ref name such as
+/// `claude/badges` stays on one line.
+fn dialog_body(body: &str, cx: &App) -> Div {
+    let muted = cx.theme().colors.muted_foreground;
+    v_flex()
+        .gap_2()
+        .text_color(muted)
+        .children(body.split("\n\n").enumerate().map(|(i, para)| {
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_x(rems(0.25))
+                .text_size(px(if i == 0 { 13. } else { 12. }))
+                .children(
+                    para.split_whitespace()
+                        .map(|w| div().whitespace_nowrap().child(w.to_string())),
+                )
+        }))
 }
 
 /// Cancel and a confirm button, right-aligned; both close the dialog.

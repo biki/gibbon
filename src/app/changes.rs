@@ -217,14 +217,44 @@ impl GitApp {
         let staged = self.status.iter().filter(|e| e.staged.is_some()).count();
         let amend = self.amend.is_some();
         let list = if n == 0 {
+            // What is next with nothing to commit: the last commit, and
+            // Push while the branch is ahead of its upstream.
+            let last = (self.target == LogTarget::Head && self.query.is_empty())
+                .then(|| self.commits.first())
+                .flatten()
+                .map(|c| c.subject.clone());
+            let ahead = self.head.ahead;
             v_flex()
                 .flex_1()
                 .items_center()
                 .justify_center()
                 .gap_2()
+                .px_4()
                 .text_color(muted)
                 .child(Icon::new(IconName::CircleCheck).size(px(28.)))
                 .child("No local changes.")
+                .when_some(last, |d, subject| {
+                    d.child(
+                        h_flex()
+                            .max_w_full()
+                            .gap_1p5()
+                            .text_size(px(12.))
+                            .child(Icon::new(IconName::GitCommitHorizontal).size(px(13.)))
+                            .child(div().min_w_0().truncate().child(subject)),
+                    )
+                })
+                .when(ahead > 0 && self.head.upstream.is_some(), |d| {
+                    d.child(
+                        primary("empty-push")
+                            .mt_2()
+                            .off(self.busy.is_some())
+                            .child(icon_label(
+                                IconName::ArrowUpFromLine,
+                                format!("Push {ahead} commit{}", history::plural(ahead as usize)),
+                            ))
+                            .on_click(cx.listener(|this, _, _, cx| this.push(cx))),
+                    )
+                })
                 .into_any_element()
         } else {
             self.key_area(KeyList::Changes, cx)

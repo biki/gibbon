@@ -483,11 +483,7 @@ impl GitApp {
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 let short = |s: &str| s[..7.min(s.len())].to_string();
-                let mut body = format!(
-                    "This moves {branch} from {} to {}.",
-                    short(&now_at),
-                    short(&to)
-                );
+                let mut body = format!("{branch} moves from {} to {}.", short(&now_at), short(&to));
                 match counts {
                     Some((back, 0)) => body.push_str(&format!(
                         " {back} commit{} come{} back.",
@@ -503,15 +499,15 @@ impl GitApp {
                     )),
                     None => {}
                 }
+                body.push_str(" You can undo it in Activity.");
                 if let Some(w) = &checkout {
                     body.push_str(&format!(
-                        " The worktree {} has {branch} checked out, so Gibbon runs \
-                         git reset --keep there. That keeps uncommitted changes, and it \
+                        "\n\nThe worktree {} has the branch checked out. Gibbon runs \
+                         git reset --keep there: it keeps uncommitted changes, and it \
                          stops if they conflict.",
                         w.folder()
                     ));
                 }
-                body.push_str(" The restore shows in Activity too, so you can undo it.");
                 let dir = checkout.as_ref().map(|w| w.path.clone());
                 let (refname, to, now_at) = (refname.clone(), to.clone(), now_at.clone());
                 this.confirm(

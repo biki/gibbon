@@ -80,10 +80,13 @@ impl GitApp {
                 .border_t_1()
                 .border_color(border)
                 .text_color(muted)
-                .child(if self.cursor.is_some() {
-                    "Loading commit…"
-                } else {
-                    "Select a commit."
+                // An empty list has nothing to select.
+                .when(!self.commits.is_empty(), |d| {
+                    d.child(if self.cursor.is_some() {
+                        "Loading commit…"
+                    } else {
+                        "Select a commit."
+                    })
                 })
                 .into_any_element()
         };
@@ -153,6 +156,8 @@ impl GitApp {
                     .min_h_0()
                     .when(n == 0, |d| {
                         d.flex()
+                            .flex_col()
+                            .gap_2()
                             .items_center()
                             .justify_center()
                             .text_color(muted)
@@ -161,6 +166,17 @@ impl GitApp {
                                 (true, false) => "Loading history…",
                                 (false, true) => "No commits match the search.",
                                 (false, false) => "No commits yet.",
+                            })
+                            .when(searching && !self.log_loading, |d| {
+                                d.child(
+                                    secondary("clear-search")
+                                        .child(icon_label(IconName::X, "Clear Search"))
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.search
+                                                .update(cx, |s, cx| s.set_value("", window, cx));
+                                            this.search_now(cx);
+                                        })),
+                                )
                             })
                     })
                     .when(n > 0, |d| {

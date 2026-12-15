@@ -311,7 +311,7 @@ sets 6 and 8 (`src/theme.rs:539`).
 - Define 3 tokens: small 4 (badges, rows), medium 6 (controls), large 8
   (cards, dialogs). `rounded_full` stays for pills and avatars.
 
-### B12. Empty states and dialog copy — P3 (checked, small)
+### B12. Empty states and dialog copy — P3 (checked, small) — done
 
 - "No commits match the search." has no action. Add **Clear search**.
   The pane below still says "Select a commit." Hide that pane, or leave
