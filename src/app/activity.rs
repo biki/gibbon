@@ -343,7 +343,7 @@ impl GitApp {
                     .h(px(20.))
                     .px_1p5()
                     .gap_1()
-                    .rounded(px(4.))
+                    .rounded(px(RADIUS_SM))
                     .bg(if local {
                         t.colors.primary.opacity(0.14)
                     } else {
@@ -385,7 +385,7 @@ impl GitApp {
                         .flex_none()
                         .h(px(18.))
                         .px_1p5()
-                        .rounded(px(4.))
+                        .rounded(px(RADIUS_SM))
                         .bg(t.colors.red.opacity(0.14))
                         .text_color(t.colors.red)
                         .text_size(rems(text::CAPTION))

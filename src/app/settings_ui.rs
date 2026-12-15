@@ -112,7 +112,7 @@ pub(super) fn open_settings(window: &mut Window, cx: &mut App) {
                 .px_2()
                 .py_1p5()
                 .gap_3()
-                .rounded(px(6.))
+                .rounded(px(RADIUS_MD))
                 .bg(cx.theme().colors.muted)
                 .child(
                     div()
@@ -256,7 +256,7 @@ fn card(id: (&'static str, usize), selected: bool, cx: &App) -> Stateful<Div> {
         .min_w_0()
         .px_2()
         .py_1p5()
-        .rounded(px(7.))
+        .rounded(px(RADIUS_MD))
         .border_1()
         .cursor_pointer()
         .border_color(if selected {
@@ -266,7 +266,7 @@ fn card(id: (&'static str, usize), selected: bool, cx: &App) -> Stateful<Div> {
         })
         .when(selected, |d| d.bg(t.colors.primary.opacity(0.14)))
         .when(!selected, |d| {
-            d.child(hover_fill(t.colors.list_hover, px(6.)))
+            d.child(hover_fill(t.colors.list_hover, px(RADIUS_MD)))
         })
 }
 
@@ -298,7 +298,7 @@ fn scheme_preview(p: &Palette) -> impl IntoElement {
     h_flex()
         .h(px(24.))
         .mb_1()
-        .rounded(px(5.))
+        .rounded(px(RADIUS_SM))
         .border_1()
         .border_color(rgb(p.border))
         .child(
@@ -317,14 +317,8 @@ fn scheme_preview(p: &Palette) -> impl IntoElement {
                 .justify_center()
                 .rounded_r(px(4.))
                 .bg(rgb(p.bg))
-                .child(div().w(px(18.)).h(px(5.)).rounded(px(2.)).bg(rgb(p.accent)))
-                .child(
-                    div()
-                        .w_full()
-                        .h(px(5.))
-                        .rounded(px(2.))
-                        .bg(rgb(p.selection)),
-                ),
+                .child(div().w(px(18.)).h(px(5.)).rounded_full().bg(rgb(p.accent)))
+                .child(div().w_full().h(px(5.)).rounded_full().bg(rgb(p.selection))),
         )
 }
 

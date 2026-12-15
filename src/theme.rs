@@ -129,6 +129,14 @@ pub fn scheme(id: &str) -> &'static Scheme {
         .expect("default scheme")
 }
 
+/// Corner radii. Pills and avatars are round (`rounded_full`).
+/// Badges, chips and small swatches.
+pub const RADIUS_SM: f32 = 4.;
+/// Controls: buttons, fields, rows, choices in Settings.
+pub const RADIUS_MD: f32 = 6.;
+/// Cards and dialogs.
+pub const RADIUS_LG: f32 = 8.;
+
 /// The scheme from the settings.
 pub fn current(cx: &App) -> &'static Scheme {
     scheme(&crate::settings::get(cx).theme)
@@ -539,8 +547,8 @@ pub fn apply(cx: &mut App) {
         theme.font_size = px(s.ui_size);
         theme.mono_font_family = crate::fonts::code(&s.code_font).family.into();
         theme.mono_font_size = px(s.code_size);
-        theme.radius = px(6.);
-        theme.radius_lg = px(8.);
+        theme.radius = px(RADIUS_MD);
+        theme.radius_lg = px(RADIUS_LG);
         theme.shadow = true;
         let sidebar: Hsla = rgb(p.sidebar).into();
         theme.colors.sidebar = sidebar;

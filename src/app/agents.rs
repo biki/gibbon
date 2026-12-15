@@ -461,7 +461,7 @@ impl GitApp {
                 div()
                     .flex_none()
                     .size(px(32.))
-                    .rounded(px(8.))
+                    .rounded(px(RADIUS_LG))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -532,7 +532,7 @@ impl GitApp {
             .min_w_0()
             .p_3()
             .gap_3()
-            .rounded(px(10.))
+            .rounded(px(RADIUS_LG))
             .border_1()
             .border_color(if ring {
                 t.colors.ring

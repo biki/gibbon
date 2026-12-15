@@ -623,7 +623,7 @@ impl CloneDialog {
                                     div()
                                         .ml_1p5()
                                         .px_1()
-                                        .rounded(px(4.))
+                                        .rounded(px(RADIUS_SM))
                                         .border_1()
                                         .border_color(t.colors.border)
                                         .text_size(rems(text::CAPTION))

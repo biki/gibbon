@@ -1654,7 +1654,7 @@ pub(super) fn change_badge(change: git::Change, cx: &App) -> impl IntoElement {
     div()
         .flex_none()
         .size(px(16.))
-        .rounded(px(4.))
+        .rounded(px(RADIUS_SM))
         .flex()
         .items_center()
         .justify_center()

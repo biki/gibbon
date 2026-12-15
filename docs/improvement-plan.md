@@ -328,7 +328,7 @@ the heading of their own section.
 - Replace each `text_size(px(…))` of interface text. Code text keeps
   `code_size`.
 
-### B11. Radius tokens — P3 (checked, small)
+### B11. Radius tokens — P3 (checked, small) — done
 
 The code has 8 radius values: 2, 4, 5, 6, 7, 8, 9 and 10 px. The theme
 sets 6 and 8 (`src/theme.rs:539`).

@@ -383,7 +383,7 @@ impl GitApp {
         let badge = |text: String| {
             div()
                 .px_1p5()
-                .rounded(px(9.))
+                .rounded_full()
                 .bg(t.colors.muted)
                 .text_size(rems(text::CAPTION))
                 .text_color(muted)
@@ -469,7 +469,7 @@ impl GitApp {
                         d.child(
                             div()
                                 .px_1p5()
-                                .rounded(px(9.))
+                                .rounded_full()
                                 .bg(t.colors.primary.opacity(0.16))
                                 .text_size(rems(text::CAPTION))
                                 .text_color(t.colors.primary)
@@ -509,7 +509,7 @@ impl GitApp {
                             h_flex()
                                 .px_1p5()
                                 .gap_1()
-                                .rounded(px(9.))
+                                .rounded_full()
                                 .bg(t.colors.green.opacity(0.16))
                                 .text_size(rems(text::CAPTION))
                                 .text_color(t.colors.green)
@@ -559,7 +559,7 @@ impl GitApp {
                                 .id("clean-up")
                                 .flex_none()
                                 .p(px(3.))
-                                .rounded(px(4.))
+                                .rounded(px(RADIUS_SM))
                                 .hover(|d| {
                                     d.bg(t.colors.list_hover).text_color(t.colors.foreground)
                                 })

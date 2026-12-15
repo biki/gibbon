@@ -585,7 +585,7 @@ impl Workspace {
             .cursor_pointer()
             .when(dragged, |d| d.invisible())
             .when(!active, |d| {
-                d.child(hover_fill(t.colors.list_hover, px(6.)))
+                d.child(hover_fill(t.colors.list_hover, px(RADIUS_MD)))
             })
             .children(tab_label(&face, tab.busy, cx))
             .child(
@@ -826,7 +826,7 @@ fn tab_frame(filled: bool, cx: &App) -> Div {
         .pl_2p5()
         .pr_1()
         .gap_1p5()
-        .rounded(px(6.))
+        .rounded(px(RADIUS_MD))
         .when(filled, |d| {
             d.bg(t.colors.list_active)
                 .text_color(t.colors.foreground)
@@ -860,7 +860,7 @@ fn tab_label(face: &Face, busy: bool, cx: &App) -> [AnyElement; 3] {
             .flex_none()
             .when(face.changed == 0, |d| d.hidden())
             .px_1p5()
-            .rounded(px(9.))
+            .rounded_full()
             .bg(t.colors.muted)
             .text_size(rems(text::CAPTION))
             .font_weight(FontWeight::NORMAL)

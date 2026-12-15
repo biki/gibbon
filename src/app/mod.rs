@@ -27,6 +27,7 @@ use crate::git::{
 };
 use crate::graph::{self, Graph};
 use crate::highlight::{self, DiffStyles};
+use crate::theme::{RADIUS_LG, RADIUS_MD, RADIUS_SM};
 use crate::{
     CleanUpBranches, CloneRepo, CommitChanges, Fetch, NewBranch, OpenRepo, OpenSettings, Pull,
     Push, Refresh, SearchHistory, SelectNext, SelectPrev, ShowActivity, ShowAgents,
@@ -2134,7 +2135,7 @@ impl GitApp {
             (n > 0).then(|| {
                 div()
                     .px_1p5()
-                    .rounded(px(9.))
+                    .rounded_full()
                     .bg(accent.opacity(0.16))
                     .text_color(accent)
                     .text_size(rems(0.85))
@@ -2440,7 +2441,7 @@ pub(super) fn segmented<L: Into<Segment> + Copy, T: Copy + PartialEq + 'static>(
         .flex_none()
         .p(px(2.))
         .gap(px(2.))
-        .rounded(px(7.))
+        .rounded(px(RADIUS_MD))
         .bg(t.colors.border)
         .children(options.iter().enumerate().map(|(i, &(label, value))| {
             let selected = value == current;
@@ -2457,7 +2458,7 @@ pub(super) fn segmented<L: Into<Segment> + Copy, T: Copy + PartialEq + 'static>(
                 .px_2()
                 .flex()
                 .items_center()
-                .rounded(px(5.))
+                .rounded(px(RADIUS_SM))
                 .text_size(rems(text::SMALL))
                 .cursor_pointer()
                 .when(selected, |d| {
