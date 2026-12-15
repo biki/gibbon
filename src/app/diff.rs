@@ -11,7 +11,7 @@ use gpui_kit::component::scroll::{Scrollbar, ScrollbarHandle, ScrollbarMode};
 use crate::git::{DiffLine, FileChange, LineKind, PatchOp};
 use crate::highlight::DiffStyles;
 
-use super::blame::{BLAME_W, BlameData, BlameState};
+use super::blame::{BLAME_NARROW_W, BLAME_W, BlameData, BlameState};
 use super::*;
 
 /// Diff text size and row height, from the settings. `uniform_list` gives
@@ -276,6 +276,8 @@ struct ScrollState {
     split: Cell<bool>,
     /// The rows have the commits of a blame beside the lines.
     blame: Cell<bool>,
+    /// The width of the blame column (see `GitApp::blame_w`).
+    blame_w: Cell<f32>,
     /// The list has room below the rows for the horizontal scrollbar.
     room_below: Cell<bool>,
     /// The source and the path of the shown file: another file starts at
@@ -307,6 +309,10 @@ impl DiffScroll {
         s.text_w.set(text_w);
         s.split.set(split);
         s.blame.set(blame);
+    }
+
+    fn set_blame_w(&self, w: f32) {
+        self.0.blame_w.set(w);
     }
 
     /// The width that lines wrap at: the code column, clear of the vertical
@@ -382,7 +388,7 @@ impl DiffScroll {
         if self.0.split.get() {
             (view_w - px(1.)) / 2. - px(SPLIT_NUM_W + SIGN_W)
         } else if self.0.blame.get() {
-            view_w - px(BLAME_W + NUM_W + SIGN_W)
+            view_w - px(self.0.blame_w.get() + NUM_W + SIGN_W)
         } else {
             view_w - px(2. * NUM_W + SIGN_W)
         }
@@ -640,6 +646,7 @@ impl GitApp {
                 button("diff-history")
                     .ghost()
                     .small()
+                    .size(px(28.))
                     .ml_2()
                     .icon(Icon::new(IconName::FileClock).when(history, |i| i.text_color(accent)))
                     .selected(history)
@@ -657,6 +664,7 @@ impl GitApp {
                     button("diff-blame")
                         .ghost()
                         .small()
+                        .size(px(28.))
                         .icon(
                             Icon::new(IconName::UserRoundPen)
                                 .when(blaming, |i| i.text_color(accent)),
@@ -702,6 +710,7 @@ impl GitApp {
                     button("diff-wrap")
                         .ghost()
                         .small()
+                        .size(px(28.))
                         .ml_2()
                         .icon(Icon::new(IconName::TextWrap).when(wrap, |i| i.text_color(accent)))
                         .selected(wrap)
@@ -822,6 +831,7 @@ impl GitApp {
                 mode == DiffMode::Split,
                 blamed.is_some(),
             );
+            scroll.set_blame_w(self.blame_w());
             let wraps = wrap.then(|| {
                 let width = scroll.wrap_w();
                 let key = WrapKey {
@@ -1327,11 +1337,12 @@ impl GitApp {
         };
         let (bg, gutter_bg) = line_colors(kind, false, cx);
         let (size, line_h) = metrics(cx);
+        let narrow = self.diff_narrow.get();
         let stripe = t.colors.primary.opacity(0.2 + 0.8 * d.heat[ix]);
         let mut gutter = h_flex()
             .id(("blame", cut.id(i)))
             .relative()
-            .w(px(BLAME_W))
+            .w(px(self.blame_w()))
             .h_full()
             .flex_none()
             .pl(px(12.))
@@ -1369,14 +1380,16 @@ impl GitApp {
                     cx.listener(move |this, _, _, cx| this.show_blamed(&data, i, cx)),
                 )
                 .when(first, |d| {
-                    d.child(history::avatar(&commit.author, 14.))
+                    // A narrow pane keeps the avatar and the age: the
+                    // tooltip has the summary.
+                    d.child(history::avatar(&commit.author, 14., cx))
                         .child(
                             div()
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
                                 .text_color(t.colors.foreground.opacity(0.85))
-                                .child(commit.summary.clone()),
+                                .when(!narrow, |d| d.child(commit.summary.clone())),
                         )
                         .child(div().flex_none().child(fmt_age(commit.time)))
                 });
@@ -1650,6 +1663,18 @@ pub(super) fn change_badge(change: git::Change, cx: &App) -> impl IntoElement {
         .text_size(px(10.))
         .font_weight(FontWeight::BOLD)
         .child(change.letter())
+}
+
+impl GitApp {
+    /// The width of the blame column: the avatar and the age in a narrow
+    /// pane, with the summary in a wide one.
+    fn blame_w(&self) -> f32 {
+        if self.diff_narrow.get() {
+            BLAME_NARROW_W
+        } else {
+            BLAME_W
+        }
+    }
 }
 
 /// Below this width of the diff pane, its header and its hunk lines show

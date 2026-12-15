@@ -12,6 +12,8 @@ use super::*;
 
 /// Width of the column of the commits beside the lines.
 pub(super) const BLAME_W: f32 = 270.;
+/// The width of that column in a narrow diff pane: the avatar and the age.
+pub(super) const BLAME_NARROW_W: f32 = 96.;
 
 /// The blame of one file, ready to show.
 pub(super) struct BlameData {

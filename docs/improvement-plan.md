@@ -324,7 +324,7 @@ sets 6 and 8 (`src/theme.rs:539`).
 - Dialog body text has the weight and color of the title. Use the muted
   color for the body.
 
-### B13. Small items — P3 (checked)
+### B13. Small items — P3 (checked) — done
 
 - Initials in avatars: the text is a lighter form of its own background
   (`src/app/history.rs:986`). In light mode "BK" is hard to read. Use a

@@ -170,7 +170,7 @@ const GIBBON_DARK: Palette = Palette {
         type_: 0x4FD6BE,
         string: 0xA6DA95,
         number: 0xF5A97F,
-        comment: 0x7D756A,
+        comment: 0x948C81,
         property: 0x8BD5F7,
         punct: 0x9C958A,
         tag: 0xF38BA8,
@@ -204,7 +204,7 @@ const GIBBON_LIGHT: Palette = Palette {
         type_: 0x0B7A6E,
         string: 0x2B7A33,
         number: 0xB35900,
-        comment: 0x857B6E,
+        comment: 0x72695E,
         property: 0x0A6C9E,
         punct: 0x655D52,
         tag: 0xB42B55,
@@ -226,7 +226,7 @@ const INDIGO_DARK: Palette = Palette {
     accent: 0xA9B7FE,
     accent_fg: 0x111322,
     syntax: Syntax {
-        comment: 0x737582,
+        comment: 0x8A8C98,
         punct: 0x9396A1,
         ..GIBBON_DARK.syntax
     },
@@ -247,7 +247,7 @@ const INDIGO_LIGHT: Palette = Palette {
     accent: 0x5B68B6,
     accent_fg: 0xFFFFFF,
     syntax: Syntax {
-        comment: 0x787C8B,
+        comment: 0x676A78,
         punct: 0x5B5D6A,
         ..GIBBON_LIGHT.syntax
     },
@@ -268,7 +268,7 @@ const CANOPY_DARK: Palette = Palette {
     accent: 0x98CA5F,
     accent_fg: 0x0F1708,
     syntax: Syntax {
-        comment: 0x72786D,
+        comment: 0x888F83,
         punct: 0x91988C,
         ..GIBBON_DARK.syntax
     },
@@ -289,7 +289,7 @@ const CANOPY_LIGHT: Palette = Palette {
     accent: 0x537921,
     accent_fg: 0xFFFFFF,
     syntax: Syntax {
-        comment: 0x777F70,
+        comment: 0x666D60,
         punct: 0x5A6055,
         ..GIBBON_LIGHT.syntax
     },
@@ -310,7 +310,7 @@ const LAGOON_DARK: Palette = Palette {
     accent: 0x04D1C9,
     accent_fg: 0x021816,
     syntax: Syntax {
-        comment: 0x697978,
+        comment: 0x80908F,
         punct: 0x899998,
         ..GIBBON_DARK.syntax
     },
@@ -331,7 +331,7 @@ const LAGOON_LIGHT: Palette = Palette {
     accent: 0x017A76,
     accent_fg: 0xFFFFFF,
     syntax: Syntax {
-        comment: 0x6D807F,
+        comment: 0x5E6E6D,
         punct: 0x516160,
         ..GIBBON_LIGHT.syntax
     },
@@ -352,7 +352,7 @@ const ORCHID_DARK: Palette = Palette {
     accent: 0xE7A1FD,
     accent_fg: 0x1B111E,
     syntax: Syntax {
-        comment: 0x7C737E,
+        comment: 0x938A95,
         punct: 0x9B939E,
         ..GIBBON_DARK.syntax
     },
@@ -373,7 +373,7 @@ const ORCHID_LIGHT: Palette = Palette {
     accent: 0x8F59A0,
     accent_fg: 0xFFFFFF,
     syntax: Syntax {
-        comment: 0x837987,
+        comment: 0x706874,
         punct: 0x645B66,
         ..GIBBON_LIGHT.syntax
     },
@@ -585,6 +585,15 @@ mod tests {
         assert!(SCHEMES.iter().any(|s| s.id == DEFAULT));
     }
 
+    /// `color` at 10 % over `bg`, as the diff tints a line.
+    fn tint(bg: u32, color: u32) -> u32 {
+        let ch = |c: u32, at: u32| ((c >> at) & 0xFF) as f64;
+        [16, 8, 0].into_iter().fold(0, |acc, at| {
+            let v = ch(bg, at) * 0.9 + ch(color, at) * 0.1;
+            acc | ((v.round() as u32) << at)
+        })
+    }
+
     #[test]
     fn every_scheme_keeps_the_contrast() {
         let check = |name: &str, p: &Palette| {
@@ -596,6 +605,20 @@ mod tests {
                 ("muted on sidebar", p.muted_fg, p.sidebar, 4.5),
                 ("accent on bg", p.accent, p.bg, 4.5),
                 ("text on accent", p.accent_fg, p.accent, 4.5),
+                ("comment on bg", p.syntax.comment, p.bg, 4.5),
+                // Added and removed lines have a tint of 10 %.
+                (
+                    "comment on added",
+                    p.syntax.comment,
+                    tint(p.bg, p.green),
+                    4.5,
+                ),
+                (
+                    "comment on removed",
+                    p.syntax.comment,
+                    tint(p.bg, p.red),
+                    4.5,
+                ),
             ];
             for (what, a, b, min) in pairs {
                 let ratio = contrast(a, b);

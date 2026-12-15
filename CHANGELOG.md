@@ -20,12 +20,16 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The font previews in Settings have a Preview label
 - Agents cards put the counts under the files, and a disabled Review says why in its tooltip
 - Confirm dialogs: muted body text, details in a smaller second paragraph, ref names on one line
+- Code comments have a contrast of 4.5:1 or more, also on added and removed lines
+- In a narrow diff pane the blame column shows only the avatar and the age
+- The icon buttons above a diff are 28 pt, an easier target
 
 ### Fixed
 
 - A narrow diff pane keeps the file name and the hunk line, with icons in the place of words
 - In a narrow commit list the Author column gives way before the Description column
 - Settings keep the tab bar in sight, scroll under the title and fade where more is below
+- The initials in avatars are readable in light mode
 
 ## [0.5.0] - 2026-10-21
 

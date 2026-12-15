@@ -434,7 +434,7 @@ impl GitApp {
                     .items_center()
                     .gap_1p5()
                     .when(in_head, |d| d.opacity(0.45))
-                    .child(div().flex_none().child(avatar(&c.author, 16.)))
+                    .child(div().flex_none().child(avatar(&c.author, 16., cx)))
                     .child(
                         div()
                             .flex_1()
@@ -734,7 +734,7 @@ impl GitApp {
                     .gap_1p5()
                     .text_size(px(12.))
                     .text_color(muted)
-                    .child(avatar(&d.author, 16.))
+                    .child(avatar(&d.author, 16., cx))
                     .child(
                         h_flex()
                             .id("commit-author")
@@ -992,8 +992,10 @@ fn ref_badge(r: &git::RefLabel, cx: &App) -> Div {
         .child(div().max_w(px(180.)).truncate().child(r.name.clone()))
 }
 
-/// A round badge with the author's initials, colored by name.
-pub(super) fn avatar(name: &str, size: f32) -> impl IntoElement {
+/// A round badge with the author's initials, colored by name. The
+/// initials are a light form of the color on a dark ground, and a dark form
+/// on a light ground.
+pub(super) fn avatar(name: &str, size: f32, cx: &App) -> impl IntoElement {
     let initials: String = name
         .split_whitespace()
         .filter_map(|w| w.chars().next())
@@ -1012,7 +1014,11 @@ pub(super) fn avatar(name: &str, size: f32) -> impl IntoElement {
         .items_center()
         .justify_center()
         .bg(color.opacity(0.22))
-        .text_color(color.lighten(0.1))
+        .text_color(if cx.theme().mode.is_dark() {
+            color.lighten(0.1)
+        } else {
+            Hsla { l: 0.3, ..color }
+        })
         .text_size(px(size * 0.42))
         .font_weight(FontWeight::BOLD)
         .child(initials)
