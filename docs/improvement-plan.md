@@ -102,7 +102,7 @@ Not reproduced.
   process group. Use that pattern.
 - Show **Stop** beside the spinner of the tab (see B5).
 
-### A7. Profile switch, then decide on `v_flex` (not measured, small)
+### A7. Profile switch, then decide on `v_flex` (not measured, small) — done
 
 `src/` has 54 uses of `v_flex()`. In the dashboard, nested flex columns
 were slow, and `stack()` replaced them. Gibbon has no measurement.
@@ -110,6 +110,19 @@ were slow, and `stack()` replaced them. Gibbon has no measurement.
 - Add `GIBBON_PROFILE=1` like `DASH_PROFILE` (`src/app/profile.rs` in the
   dashboard): frame times for each view on a release build.
 - Change code only where a view is above 5 ms for each frame.
+
+Result (2026-12-15, release build, Apple Silicon, `GIBBON_PROFILE=1`):
+
+| View | Demo repository, median frame / render / switch | Clone of a repository with 4954 commits |
+|---|---|---|
+| Changes | 0.92 / 1.79 / 4.37 ms | 0.59 / 0.74 / 1.03 ms |
+| History | 1.12 / 2.37 / 5.51 ms | 0.87 / 2.04 / 3.77 ms |
+| Activity | 0.96 / 1.79 / 3.52 ms | 0.58 / 0.63 / 0.82 ms |
+| Agents | 0.94 / 1.92 / 2.55 ms | 0.56 / 0.59 / 0.71 ms |
+
+"frame" renders one pane, "render" renders all panes, "switch" is the
+first frame after a change of view. No steady frame is above 5 ms. Only
+the one switch frame to History is at 5.5 ms. So `v_flex` stays.
 
 ### A8. gpui-kit upgrade (checked versions, effort unknown)
 

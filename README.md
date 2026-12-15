@@ -509,6 +509,7 @@ Environment variables for automated UI checks:
 | `GIBBON_SEARCH=<query>` | Search the history (see History search) |
 | `GIBBON_BLAME=1` | Show the blame of the shown file in the place of its diff |
 | `GIBBON_INSPECTOR=1` | Open the inspector (debug builds) |
+| `GIBBON_PROFILE=1` | Measure the frames of each view of the shown tab, print the times and quit (`src/app/profile.rs`; use a release build) |
 | `GIBBON_DISPLAY=<name>` | Open the window in the middle of the display with that name (or a part of it), for example `KG271U` |
 | `GIBBON_NO_ACTIVATE=1` | Open the window without taking focus (the dev loop sets it) |
 | `GIBBON_RELEASES=<url>` | Read the latest release from this URL, in the JSON of the GitHub API (a `file://` URL works). Update checks then run also with `GIBBON_BACKGROUND=1` |

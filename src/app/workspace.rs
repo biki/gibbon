@@ -167,6 +167,9 @@ impl Workspace {
         }
         if let Some(app) = self.active_app().cloned() {
             app.update(cx, |app, cx| app.apply_check_env(window, cx));
+            if super::profile::enabled() {
+                super::profile::start(app, window, cx);
+            }
         }
         self.check_clone = std::env::var("GIBBON_DIALOG").as_deref() == Ok("clone");
     }

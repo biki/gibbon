@@ -138,6 +138,7 @@ mod keys;
 mod markdown;
 mod palette;
 mod pane;
+mod profile;
 mod pulls;
 mod rebase;
 mod review;
