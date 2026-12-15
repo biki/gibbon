@@ -591,6 +591,12 @@ impl GitApp {
         let history = self.shows_history_of(&file.path);
         let history_path = file.path.clone();
         let blaming = blame.is_some();
+        let narrow = self.diff_narrow.get();
+        // The folder gives way first, so the name of the file stays.
+        let (folder, name) = match title.rfind('/') {
+            Some(at) => (title[..=at].to_string(), title[at + 1..].to_string()),
+            None => (String::new(), title),
+        };
         let header = h_flex()
             .flex_none()
             .h(px(36.))
@@ -598,21 +604,25 @@ impl GitApp {
             .gap_2()
             .border_b_1()
             .border_color(t.colors.border)
+            .child(measure_narrow(self.diff_narrow.clone()))
             .child(
                 Icon::new(IconName::FileDiff)
                     .size(px(14.))
                     .text_color(muted),
             )
             .child(
-                div()
+                h_flex()
                     .flex_1()
-                    .min_w_0()
-                    .truncate()
+                    .min_w(px(48.))
                     .font_weight(FontWeight::MEDIUM)
-                    .child(title),
+                    .when(!folder.is_empty(), |d| {
+                        d.child(div().min_w_0().truncate().text_color(muted).child(folder))
+                    })
+                    .child(div().flex_shrink_0().max_w_full().truncate().child(name)),
             )
-            // Git counts no lines in a binary file.
-            .when(!file.binary, |d| {
+            // Git counts no lines in a binary file. A narrow pane keeps the
+            // room for the name: the file list shows the counts too.
+            .when(!file.binary && !narrow, |d| {
                 d.child(
                     div()
                         .text_size(px(12.))
@@ -706,16 +716,30 @@ impl GitApp {
                 )
             })
             .when(!blaming, |d| {
+                let on_mode = |m, _: &mut Window, cx: &mut App| {
+                    crate::settings::update(cx, |s| s.split_diff = m == DiffMode::Split)
+                };
                 d.child(
-                    segmented(
-                        "diff-mode",
-                        &[("Unified", DiffMode::Unified), ("Split", DiffMode::Split)],
-                        mode,
-                        |m, _, cx| {
-                            crate::settings::update(cx, |s| s.split_diff = m == DiffMode::Split)
-                        },
-                        cx,
-                    )
+                    if narrow {
+                        segmented(
+                            "diff-mode",
+                            &[
+                                (Segment::Icon(IconName::Rows2, "Unified"), DiffMode::Unified),
+                                (Segment::Icon(IconName::Columns2, "Split"), DiffMode::Split),
+                            ],
+                            mode,
+                            on_mode,
+                            cx,
+                        )
+                    } else {
+                        segmented(
+                            "diff-mode",
+                            &[("Unified", DiffMode::Unified), ("Split", DiffMode::Split)],
+                            mode,
+                            on_mode,
+                            cx,
+                        )
+                    }
                     .ml_2(),
                 )
             });
@@ -1004,6 +1028,7 @@ impl GitApp {
         let t = cx.theme();
         let line = &file.lines[i];
         let staged = ctx == DiffCtx::Staged;
+        let narrow = self.diff_narrow.get();
         let (_, line_h) = metrics(cx);
         // Buttons fit inside the row: xsmall is 20px, rows can be 18px.
         let button_h = px(line_h - 2.);
@@ -1023,28 +1048,43 @@ impl GitApp {
             .when(partial, |d| {
                 d.when(!staged, |d| {
                     d.child(
-                        quiet_danger(("hunk-discard", i), IconName::Trash, "Discard", cx)
-                            .font_family(crate::theme::ui_font(cx))
-                            .h(button_h)
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                        if narrow {
+                            quiet_danger(("hunk-discard", i), IconName::Trash, "", cx)
+                                .tooltip("Discard")
+                        } else {
+                            quiet_danger(("hunk-discard", i), IconName::Trash, "Discard", cx)
+                        }
+                        .font_family(crate::theme::ui_font(cx))
+                        .h(button_h)
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
                                 if let Some(f) = this.change_diff.clone() {
                                     this.confirm_discard_lines(hunk_lines(&f, i), window, cx)
                                 }
-                            })),
+                            },
+                        )),
                     )
                     // Keeps the destructive action apart from staging.
                     .child(div().w_px().h(px(line_h - 6.)).mx_1().bg(t.colors.border))
                 })
                 .child(
-                    quiet(
-                        ("hunk-stage", i),
-                        if staged {
-                            IconName::Minus
+                    {
+                        let (icon, text) = if staged {
+                            (IconName::Minus, "Unstage hunk")
                         } else {
-                            IconName::Plus
-                        },
-                        if staged { "Unstage hunk" } else { "Stage hunk" },
-                    )
+                            (IconName::Plus, "Stage hunk")
+                        };
+                        if narrow {
+                            button(("hunk-stage", i))
+                                .ghost()
+                                .large()
+                                .compact()
+                                .icon(Icon::new(icon).size(px(14.)))
+                                .tooltip(text)
+                        } else {
+                            quiet(("hunk-stage", i), icon, text)
+                        }
+                    }
                     .font_family(crate::theme::ui_font(cx))
                     .h(button_h)
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -1610,6 +1650,26 @@ pub(super) fn change_badge(change: git::Change, cx: &App) -> impl IntoElement {
         .text_size(px(10.))
         .font_weight(FontWeight::BOLD)
         .child(change.letter())
+}
+
+/// Below this width of the diff pane, its header and its hunk lines show
+/// icons in the place of words.
+const NARROW_W: f32 = 560.;
+
+/// An empty layer over the diff header that measures it. When the pane
+/// becomes narrow or wide, it renders the pane again.
+fn measure_narrow(narrow: Rc<std::cell::Cell<bool>>) -> impl IntoElement {
+    canvas(
+        move |bounds, window, cx| {
+            let now = f32::from(bounds.size.width) < NARROW_W;
+            if narrow.replace(now) != now {
+                cx.notify(window.current_view());
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .inset_0()
 }
 
 #[cfg(test)]

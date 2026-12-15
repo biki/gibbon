@@ -57,6 +57,8 @@ pub struct Settings {
     pub auto_fetch: u32,
     /// Install new releases from GitHub (`update`).
     pub auto_update: bool,
+    /// The sidebar is hidden (⌘\), so the views get its width.
+    pub hide_sidebar: bool,
 }
 
 impl Default for Settings {
@@ -80,6 +82,7 @@ impl Default for Settings {
             clone_dir: None,
             auto_fetch: 10,
             auto_update: true,
+            hide_sidebar: false,
         }
     }
 }

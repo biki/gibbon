@@ -440,6 +440,7 @@ keychain has one, then with the *Gibbon Release* certificate of the releases
 | Stage or unstage the selected file (in a review: Viewed) | <kbd>Space</kbd> |
 | Search history | <kbd>⌘</kbd><kbd>F</kbd> |
 | Blame | <kbd>⌘</kbd><kbd>B</kbd> |
+| Hide or show the sidebar | <kbd>⌘</kbd><kbd>\</kbd> |
 
 ## Where your data lives
 

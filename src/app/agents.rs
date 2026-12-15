@@ -378,7 +378,11 @@ impl GitApp {
                 )
                 .into_any_element();
         }
-        let sidebar = split_size("main-split", 250., 190.0..420., cx);
+        let sidebar = if crate::settings::get(cx).hide_sidebar {
+            0.
+        } else {
+            split_size("main-split", 250., 190.0..420., cx)
+        };
         let room = f32::from(window.viewport_size().width) - sidebar - 2. * PAD;
         let cols = ((room + GAP) / (CARD_MIN_W + GAP))
             .floor()

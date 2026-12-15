@@ -183,6 +183,9 @@ pub struct GitApp {
     /// time.
     files_scroll: UniformListScrollHandle,
     moves_scroll: UniformListScrollHandle,
+    /// The diff pane is narrow: its header and its hunk lines show icons in
+    /// the place of words. The header measures it in each frame.
+    diff_narrow: Rc<std::cell::Cell<bool>>,
     repo: Option<Repo>,
     head: HeadInfo,
     /// Refs and status of the open repository have loaded once.
@@ -405,6 +408,7 @@ impl GitApp {
             changes_scroll: UniformListScrollHandle::new(),
             files_scroll: UniformListScrollHandle::new(),
             moves_scroll: UniformListScrollHandle::new(),
+            diff_narrow: Rc::default(),
             repo: None,
             head: HeadInfo::default(),
             refs_loaded: false,
@@ -2241,12 +2245,8 @@ impl Render for GitApp {
         }
         let body = match (&self.repo, self.view) {
             (None, _) => div().into_any_element(),
-            (Some(_), view) => split("main-split", false)
-                .child(
-                    split_panel("main-split", 250., 190.0..420., cx)
-                        .child(self.pane(Part::Sidebar, cx)),
-                )
-                .child(resizable_panel().child(match view {
+            (Some(_), view) => {
+                let shown = match view {
                     View::Changes => self.render_changes(cx).into_any_element(),
                     View::History => self.render_history(cx).into_any_element(),
                     View::Stash(i) => self.render_stash(i, cx),
@@ -2254,8 +2254,19 @@ impl Render for GitApp {
                     View::Review => self.render_review(cx),
                     View::Activity => self.render_activity(cx),
                     View::Agents => self.render_agents(cx),
-                }))
-                .into_any_element(),
+                };
+                if crate::settings::get(cx).hide_sidebar {
+                    div().size_full().child(shown).into_any_element()
+                } else {
+                    split("main-split", false)
+                        .child(
+                            split_panel("main-split", 250., 190.0..420., cx)
+                                .child(self.pane(Part::Sidebar, cx)),
+                        )
+                        .child(resizable_panel().child(shown))
+                        .into_any_element()
+                }
+            }
         };
         v_flex()
             .id("git-app")

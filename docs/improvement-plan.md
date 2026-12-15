@@ -229,7 +229,7 @@ a restore is the safe, undoable action. The red comes from the shared
 - Give `confirm` a parameter for the kind of the confirm button. Restore
   gets a primary button. Deletes, drops and discards keep red.
 
-### B4. The minimum window size — P1 (checked, medium)
+### B4. The minimum window size — P1 (checked, medium) — done
 
 At 900 × 560 the diff header loses the file name. "Stage hunk" and
 "Split" are cut at the right edge. The hunk line (`@@ …`) is gone. The

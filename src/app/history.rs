@@ -116,8 +116,13 @@ impl GitApp {
             .font_weight(FontWeight::MEDIUM)
             .text_color(muted)
             .child(div().w(px(graph_w.max(56.))).pl_2().child("Graph"))
-            .child(div().flex_1().child("Description"))
-            .child(div().w(px(150.)).child("Author"))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(DESCRIPTION_MIN_W))
+                    .child("Description"),
+            )
+            .child(author_cell().truncate().child("Author"))
             .child(div().w(px(90.)).child("Date"))
             .child(div().w(px(64.)).child("Commit"));
         let search = div()
@@ -360,7 +365,7 @@ impl GitApp {
             .child(
                 h_flex()
                     .flex_1()
-                    .min_w_0()
+                    .min_w(px(DESCRIPTION_MIN_W))
                     .gap_1p5()
                     .overflow_hidden()
                     .when(in_head, |d| d.opacity(0.45))
@@ -408,12 +413,12 @@ impl GitApp {
                     .child(div().flex_1().min_w_0().truncate().child(c.subject.clone())),
             )
             .child(
-                h_flex()
-                    .w(px(150.))
-                    .flex_none()
+                author_cell()
+                    .flex()
+                    .items_center()
                     .gap_1p5()
                     .when(in_head, |d| d.opacity(0.45))
-                    .child(avatar(&c.author, 16.))
+                    .child(div().flex_none().child(avatar(&c.author, 16.)))
                     .child(
                         div()
                             .flex_1()
@@ -832,6 +837,19 @@ impl GitApp {
             .child(file_list)
             .into_any_element()
     }
+}
+
+/// The Description column keeps this width in a narrow pane. The Author
+/// column gives way first, down to the avatar.
+const DESCRIPTION_MIN_W: f32 = 320.;
+
+/// The Author column: 150 wide, and down to the avatar in a narrow pane.
+fn author_cell() -> Div {
+    div()
+        .w(px(150.))
+        .min_w(px(16.))
+        .flex_shrink(1.)
+        .overflow_hidden()
 }
 
 /// Join the lines that a commit body is wrapped at (often 72 columns), so

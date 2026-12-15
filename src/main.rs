@@ -53,6 +53,7 @@ actions!(
         SelectNext,
         Activate,
         ToggleStage,
+        ToggleSidebar,
     ]
 );
 
@@ -146,6 +147,7 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-alt-s", StashChanges, Some("GitApp")),
         KeyBinding::new("cmd-k", TogglePalette, Some("GitApp")),
         KeyBinding::new("cmd-b", ToggleBlame, Some("GitApp")),
+        KeyBinding::new("cmd-\\", ToggleSidebar, None),
         KeyBinding::new("cmd-,", OpenSettings, Some("Workspace")),
         KeyBinding::new("up", SelectPrev, Some("CommitList")),
         KeyBinding::new("down", SelectNext, Some("CommitList")),
@@ -160,6 +162,10 @@ fn install_menus(cx: &mut App) {
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.on_action(|_: &HideApp, cx| cx.hide());
     cx.on_action(|_: &CheckForUpdates, cx| update::check(true, cx));
+    cx.on_action(|_: &ToggleSidebar, cx| {
+        settings::update_layout(cx, |s| s.hide_sidebar = !s.hide_sidebar);
+        cx.refresh_windows();
+    });
     cx.on_action(|_: &ToggleWordWrap, cx| {
         settings::update_layout(cx, |s| s.wrap_diff = !s.wrap_diff)
     });
@@ -186,6 +192,7 @@ fn install_menus(cx: &mut App) {
             MenuItem::separator(),
             MenuItem::action("Search History", SearchHistory),
             MenuItem::separator(),
+            MenuItem::action("Sidebar", ToggleSidebar),
             MenuItem::action("Word Wrap in Diffs", ToggleWordWrap),
             MenuItem::action("Blame", ToggleBlame),
             MenuItem::separator(),
