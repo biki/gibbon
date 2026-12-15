@@ -30,6 +30,7 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - In a narrow commit list the Author column gives way before the Description column
 - Settings keep the tab bar in sight, scroll under the title and fade where more is below
 - The initials in avatars are readable in light mode
+- Gibbon opens again on the display where you left it, also a display left of or above the main one
 
 ## [0.5.0] - 2026-10-21
 

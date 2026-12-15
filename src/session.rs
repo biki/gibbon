@@ -8,12 +8,68 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+/// The place of the window. GPUI gives `x` and `y` from the top left of
+/// the display that holds the window, not of the whole desktop: without the
+/// display, the window opens at the same offset on the main display.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Place {
     pub x: i32,
     pub y: i32,
     pub w: i32,
     pub h: i32,
+    /// The UUID of the display. It stays the same after a restart and a
+    /// new connection of the display. Files from before have none.
+    pub display: Option<String>,
+}
+
+/// A connected display, for `restore`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Screen {
+    pub id: u64,
+    pub uuid: Option<String>,
+    pub w: i32,
+    pub h: i32,
+}
+
+/// The height of the title bar: this part of the window must be on the
+/// display, so that you can move the window.
+const GRIP: i32 = 40;
+/// The window must show at least this width of its title bar.
+const GRIP_WIDTH: i32 = 120;
+
+/// The display and the place where the window opens again, from the saved
+/// place `p`. `screens` are the connected displays, `main` the id of the
+/// main display.
+///
+/// - The saved display, if it is connected. A place from before the
+///   display was saved goes on the main display, as before.
+/// - A display that is not connected: the main display, in its middle.
+/// - A title bar that is not on the display: the middle of the display.
+/// - A window larger than the display gets the size of the display.
+pub fn restore(p: &Place, screens: &[Screen], main: u64) -> Option<(u64, Place)> {
+    let main_screen = screens
+        .iter()
+        .find(|s| s.id == main)
+        .or_else(|| screens.first())?;
+    let saved = match &p.display {
+        Some(uuid) => screens.iter().find(|s| s.uuid.as_ref() == Some(uuid)),
+        None => Some(main_screen),
+    };
+    let screen = saved.unwrap_or(main_screen);
+    let mut out = p.clone();
+    out.display = screen.uuid.clone();
+    out.w = p.w.clamp(1, screen.w.max(1));
+    out.h = p.h.clamp(1, screen.h.max(1));
+    let grip_on = out.x + out.w - GRIP_WIDTH >= 0
+        && out.x + GRIP_WIDTH <= screen.w
+        && out.y >= 0
+        && out.y + GRIP <= screen.h;
+    if saved.is_none() || !grip_on {
+        out.x = (screen.w - out.w) / 2;
+        out.y = (screen.h - out.h) / 2;
+    }
+    Some((screen.id, out))
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -93,5 +149,82 @@ pub fn save(
     }
     if let Ok(text) = serde_json::to_string_pretty(&s) {
         let _ = std::fs::write(f, text);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Place, Screen, Session, restore};
+
+    fn screens() -> Vec<Screen> {
+        vec![
+            Screen {
+                id: 1,
+                uuid: Some("built-in".into()),
+                w: 1512,
+                h: 982,
+            },
+            Screen {
+                id: 3,
+                uuid: Some("left".into()),
+                w: 2560,
+                h: 1440,
+            },
+        ]
+    }
+
+    fn place(x: i32, y: i32, w: i32, h: i32, display: Option<&str>) -> Place {
+        Place {
+            x,
+            y,
+            w,
+            h,
+            display: display.map(String::from),
+        }
+    }
+
+    #[test]
+    fn the_window_opens_on_its_display_at_its_place() {
+        let p = place(600, 300, 1400, 900, Some("left"));
+        assert_eq!(restore(&p, &screens(), 1), Some((3, p)));
+    }
+
+    #[test]
+    fn a_window_without_its_display_goes_to_the_middle_of_the_main_one() {
+        let p = place(600, 300, 1400, 900, Some("gone"));
+        let (id, got) = restore(&p, &screens(), 1).unwrap();
+        assert_eq!(id, 1);
+        assert_eq!((got.x, got.y, got.w, got.h), (56, 41, 1400, 900));
+        assert_eq!(got.display.as_deref(), Some("built-in"));
+        // A file from before the display was saved: the main display.
+        let old = place(100, 100, 1280, 820, None);
+        assert_eq!(restore(&old, &screens(), 1).unwrap().0, 1);
+        // No display at all.
+        assert_eq!(restore(&old, &[], 1), None);
+    }
+
+    #[test]
+    fn a_window_off_its_display_comes_back_in_sight() {
+        // Too large: the size of the display, in its middle.
+        let big = place(0, 0, 2560, 1400, Some("built-in"));
+        let (_, got) = restore(&big, &screens(), 1).unwrap();
+        assert_eq!((got.x, got.y, got.w, got.h), (0, 0, 1512, 982));
+        // The title bar out of sight, as the x of -3300 that an old file
+        // can have: the middle.
+        for (x, y) in [(1500, 100), (-3300, 100), (100, -10), (100, 960)] {
+            let p = place(x, y, 1280, 820, Some("built-in"));
+            let (_, got) = restore(&p, &screens(), 1).unwrap();
+            assert_eq!((got.x, got.y), (116, 81), "{x} {y}");
+        }
+        // Partly off, with the title bar in sight: it stays.
+        let p = place(-600, 400, 1280, 820, Some("built-in"));
+        assert_eq!(restore(&p, &screens(), 1).unwrap().1, p);
+    }
+
+    #[test]
+    fn an_old_place_still_loads() {
+        let old: Session =
+            serde_json::from_str(r#"{"window":{"x":1,"y":2,"w":3,"h":4}}"#).expect("parses");
+        assert_eq!(old.window, Some(place(1, 2, 3, 4, None)));
     }
 }

@@ -442,11 +442,17 @@ impl Workspace {
     /// Save the session 400 ms after it last changed.
     fn persist_session(&mut self, window: &Window, cx: &mut Context<Self>) {
         let b = window.window_bounds().get_bounds();
-        let place = Some(crate::session::Place {
+        // A window without a display gets (0, 0) and the default size from
+        // GPUI, not its place: keep the last place.
+        let display = window.display(cx);
+        let no_screen = display.is_none()
+            || b.origin == point(px(0.), px(0.)) && b.size == gpui_kit::DEFAULT_WINDOW_SIZE;
+        let place = (!no_screen).then(|| crate::session::Place {
             x: f32::from(b.origin.x).round() as i32,
             y: f32::from(b.origin.y).round() as i32,
             w: f32::from(b.size.width).round() as i32,
             h: f32::from(b.size.height).round() as i32,
+            display: display.and_then(|d| d.uuid().ok()).map(|u| u.to_string()),
         });
         let tabs: Vec<PathBuf> = self.tabs.iter().map(|t| t.repo.root.clone()).collect();
         let repo = self.active_app().and_then(|app| {

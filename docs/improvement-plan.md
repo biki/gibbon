@@ -75,7 +75,7 @@ The dashboard has the skill and 5 agents under `.claude/` (its commit
 - `docs/screenshots` are from 2026-10-01. Version 0.4.0 changed the size
   of fields and buttons. Run `scripts/screenshots.sh` after Part B.
 
-### A5. Window place on a second display (inferred, small)
+### A5. Window place on a second display (inferred, small) — done
 
 `src/main.rs:213` keeps the saved window place only if a display
 "intersects" it. In this GPUI version, `display.bounds()` has the origin

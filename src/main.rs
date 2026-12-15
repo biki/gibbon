@@ -107,6 +107,48 @@ fn migrate_data_dir() {
     }
 }
 
+/// `GIBBON_DISPLAY=<name>`: open the window in the middle of the display
+/// with that name, if it is connected. For check runs on another display
+/// than the one you work on.
+fn wanted_display() -> Option<DisplayId> {
+    let name = std::env::var("GIBBON_DISPLAY").ok()?;
+    let out = std::process::Command::new("osascript")
+        .args(["-l", "JavaScript", "-e", SCREENS])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    let id = display_named(&String::from_utf8_lossy(&out.stdout), &name);
+    if id.is_none() {
+        eprintln!("GIBBON_DISPLAY: no display \"{name}\". The main display opens.");
+    }
+    id.map(DisplayId::from)
+}
+
+/// The connected displays as lines of `<name>\t<number>`. GPUI uses the
+/// number (a `CGDirectDisplayID`) as the id of a display on macOS.
+const SCREENS: &str = r#"ObjC.import("AppKit"); $.NSScreen.screens.js.map(s => ObjC.unwrap(s.localizedName) + "\t" + ObjC.unwrap(s.deviceDescription.objectForKey("NSScreenNumber"))).join("\n")"#;
+
+/// The number of the display `name` in the lines of `SCREENS`: the same
+/// name first, then a name that contains it. Case does not matter.
+fn display_named(screens: &str, name: &str) -> Option<u64> {
+    let name = name.trim().to_lowercase();
+    if name.is_empty() {
+        return None;
+    }
+    let all: Vec<(String, u64)> = screens
+        .lines()
+        .filter_map(|l| {
+            let (n, id) = l.rsplit_once('\t')?;
+            Some((n.trim().to_lowercase(), id.trim().parse().ok()?))
+        })
+        .collect();
+    all.iter()
+        .find(|(n, _)| *n == name)
+        .or_else(|| all.iter().find(|(n, _)| n.contains(&name)))
+        .map(|(_, id)| *id)
+}
+
 /// `GIBBON_BACKGROUND=1`: never take focus (automated UI checks).
 fn background() -> bool {
     std::env::var_os("GIBBON_BACKGROUND").is_some()
@@ -216,23 +258,50 @@ fn install_menus(cx: &mut App) {
 }
 
 fn open_window(cx: &mut App, path: Option<PathBuf>) {
-    // The last window place, if it is still on a screen.
-    let bounds = session::load()
-        .window
-        .map(|p| {
+    // `GIBBON_DISPLAY`: the middle of that display, with the saved size.
+    // Else the last place on its display.
+    let wanted = wanted_display().filter(|id| cx.find_display(*id).is_some());
+    let screens: Vec<session::Screen> = cx
+        .displays()
+        .iter()
+        .map(|d| {
+            let size = d.bounds().size;
+            session::Screen {
+                id: u64::from(d.id()),
+                uuid: d.uuid().ok().map(|u| u.to_string()),
+                w: f32::from(size.width).round() as i32,
+                h: f32::from(size.height).round() as i32,
+            }
+        })
+        .collect();
+    let main = cx.primary_display().map_or(0, |d| u64::from(d.id()));
+    let saved = session::load().window;
+    let restored = saved
+        .as_ref()
+        .filter(|_| wanted.is_none())
+        .and_then(|p| session::restore(p, &screens, main));
+    let (display_id, bounds) = match restored {
+        Some((id, p)) => (
+            Some(DisplayId::from(id)),
             Bounds::new(
                 point(px(p.x as f32), px(p.y as f32)),
                 size(px(p.w as f32), px(p.h as f32)),
-            )
-        })
-        .filter(|b| cx.displays().iter().any(|d| d.bounds().intersects(b)))
-        .unwrap_or_else(|| Bounds::centered(None, size(px(1320.), px(840.)), cx));
+            ),
+        ),
+        None => {
+            let size = saved.map_or(size(px(1320.), px(840.)), |p| {
+                size(px(p.w as f32), px(p.h as f32))
+            });
+            (wanted, Bounds::centered(wanted, size, cx))
+        }
+    };
     // The kit wraps the content in its Root, which hosts dialogs and
     // notifications.
     let result = gpui_kit::open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(900.), px(560.))),
+            display_id,
             focus: !no_activate(),
             // Occluded windows stop painting: keep UI-check windows on top.
             kind: if background() {
@@ -261,5 +330,20 @@ fn open_window(cx: &mut App, path: Option<PathBuf>) {
     );
     if let Err(e) = result {
         eprintln!("failed to open window: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::display_named;
+
+    #[test]
+    fn a_display_is_found_by_its_name_or_a_part_of_it() {
+        let screens = "Built-in Retina Display\t1\nLG HDR 4K\t3\n";
+        assert_eq!(display_named(screens, "lg hdr 4k"), Some(3));
+        assert_eq!(display_named(screens, "built-in"), Some(1));
+        assert_eq!(display_named(screens, "Retina"), Some(1));
+        assert_eq!(display_named(screens, "dell"), None);
+        assert_eq!(display_named(screens, " "), None);
     }
 }
