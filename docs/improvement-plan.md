@@ -2,8 +2,8 @@
 
 Status: **mostly done** (2026-12-15, branch `improvement-plan`). Written on
 2026-12-15 from a review of version 0.5.0 (commit `f77a83d`). A heading
-that ends in "done" names a finished item. Open: B6 needs a capture,
-A4 needs the screenshot run, and step 8 needs a new critique.
+that ends in "done" names a finished item. Open: A4 needs the
+screenshot run, and step 8 needs a new critique.
 
 This file lists work on quality and on the interface. Ideas for new
 features stay in `BACKLOG.md`.
@@ -285,7 +285,7 @@ label in sight, no elapsed time and no stop. Needs A6.
 
 - Show the label of `busy` ("Fetching…") in the status bar, with **Stop**.
 
-### B6. Shortcuts in the command palette — P2 (checked, small)
+### B6. Shortcuts in the command palette — P2 (checked, small) — done
 
 The rows of the palette show no key (`src/app/palette.rs`). "Fetch" has
 ⇧⌘F, "Pull" has ⇧⌘P, "Push" has ⌘P (`src/main.rs:139`).
@@ -294,7 +294,9 @@ The rows of the palette show no key (`src/app/palette.rs`). "Fetch" has
 
 Code: the palette names the key contexts `Workspace` and `GitApp`, so the
 kit finds the key of each action and shows it at the right of the row.
-Not yet seen in a capture: the screen was locked.
+Seen in a capture: 13 of the 15 action rows show their key. Fetch (⇧⌘F)
+and Commit (⌘↵) show none: the field of the palette has keys of its own
+there.
 
 ### B7. A scrim behind dialogs and the palette — P2 (checked, small) — done
 

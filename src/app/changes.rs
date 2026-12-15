@@ -460,7 +460,9 @@ impl GitApp {
                 .text_size(rems(text::CAPTION))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(muted)
-                .child(div().flex_1().child(if staged {
+                // The label gives way, so the buttons fit at a large text
+                // size.
+                .child(div().flex_1().min_w_0().truncate().child(if staged {
                     format!("STAGED · {count}")
                 } else {
                     format!("CHANGES · {count}")
