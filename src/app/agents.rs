@@ -387,20 +387,39 @@ impl GitApp {
         let cards: Vec<AnyElement> = (0..self.worktrees.len())
             .map(|wi| self.render_agent_card(wi, now, cx))
             .collect();
-        div()
-            .id("agent-cards")
+        self.key_area(KeyList::Agents, cx)
             .size_full()
-            .overflow_y_scroll()
-            .track_scroll(&self.agents_scroll)
             .child(
                 div()
-                    .grid()
-                    .grid_cols(cols)
-                    .gap(px(GAP))
-                    .p(px(PAD))
-                    .children(cards),
+                    .id("agent-cards")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.agents_scroll)
+                    .child(
+                        div()
+                            .grid()
+                            .grid_cols(cols)
+                            .gap(px(GAP))
+                            .p(px(PAD))
+                            .children(cards),
+                    ),
             )
             .into_any_element()
+    }
+
+    /// ↑ or ↓ in Agents: move to the card before or after, in reading
+    /// order.
+    pub(super) fn agent_step(&mut self, delta: isize, _: &mut Context<Self>) {
+        self.agent_cursor = keys::step_index(self.agent_cursor, delta, self.worktrees.len());
+    }
+
+    /// Enter in Agents: open the worktree of the selected card in a tab, as
+    /// its Open Tab button does.
+    pub(super) fn agent_activate(&mut self, cx: &mut Context<Self>) {
+        if let Some(w) = self.agent_cursor.and_then(|i| self.worktrees.get(i)) {
+            let path = w.path.clone();
+            self.open_worktree(path, cx);
+        }
     }
 
     fn render_agent_card(&self, wi: usize, now: i64, cx: &mut Context<Self>) -> AnyElement {
@@ -411,6 +430,7 @@ impl GitApp {
         let agents = self.agents_in(w);
         let state = agent_state(w, info, !agents.is_empty(), now);
         let current = self.current_worktree == Some(wi);
+        let ring = self.has_ring(KeyList::Agents) && self.agent_cursor == Some(wi);
         let color = state.map_or(muted, |s| s.color(cx));
         let icon = match state {
             Some(AgentState::Missing) => IconName::FolderX,
@@ -511,11 +531,17 @@ impl GitApp {
             .gap_3()
             .rounded(px(10.))
             .border_1()
-            .border_color(if state == Some(AgentState::Working) {
+            .border_color(if ring {
+                t.colors.ring
+            } else if state == Some(AgentState::Working) {
                 t.colors.green.opacity(0.5)
             } else {
                 t.colors.border
             })
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, _| this.agent_cursor = Some(wi)),
+            )
             .bg(t.colors.popover)
             .child(header)
             .child(body)

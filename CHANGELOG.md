@@ -6,6 +6,10 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Keys in all lists: ↑ ↓ select, ↵ opens, Space stages a file, ⇥ moves to the next list
+
 ### Changed
 
 - Buttons have three roles: filled for the main action, outline beside it, text with an icon in rows

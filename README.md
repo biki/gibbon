@@ -434,7 +434,10 @@ keychain has one, then with the *Gibbon Release* certificate of the releases
 | New branch | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>N</kbd> |
 | Stash changes | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>S</kbd> |
 | Fetch / Pull / Push | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd> / <kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd> / <kbd>⌘</kbd><kbd>P</kbd> |
-| Previous / next commit | <kbd>↑</kbd> / <kbd>↓</kbd> |
+| Previous / next row of the focused list | <kbd>↑</kbd> / <kbd>↓</kbd> |
+| Next / previous list or control | <kbd>⇥</kbd> / <kbd>⇧</kbd><kbd>⇥</kbd> |
+| Open the selected row (sidebar, Activity, Agents) | <kbd>↵</kbd> |
+| Stage or unstage the selected file (in a review: Viewed) | <kbd>Space</kbd> |
 | Search history | <kbd>⌘</kbd><kbd>F</kbd> |
 | Blame | <kbd>⌘</kbd><kbd>B</kbd> |
 

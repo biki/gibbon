@@ -279,23 +279,96 @@ impl GitApp {
                     .child(field(&self.filter).cleanable(true)),
             )
             .child(
-                uniform_list(
-                    "sidebar",
-                    n,
-                    cx.processor(move |this, range: Range<usize>, _window, cx| {
-                        range
-                            .map(|i| this.render_side_row(&rows[i], i, cx))
-                            .collect::<Vec<_>>()
-                    }),
-                )
-                .track_scroll(&self.side_scroll)
-                .flex_1()
-                .px_1p5()
-                .py_1(),
+                self.key_area(KeyList::Sidebar, cx)
+                    .flex_1()
+                    .min_h_0()
+                    .child(
+                        uniform_list(
+                            "sidebar",
+                            n,
+                            cx.processor(move |this, range: Range<usize>, _window, cx| {
+                                range
+                                    .map(|i| this.render_side_row(&rows[i], i, cx))
+                                    .collect::<Vec<_>>()
+                            }),
+                        )
+                        .track_scroll(&self.side_scroll)
+                        .size_full()
+                        .px_1p5()
+                        .py_1(),
+                    ),
             )
     }
 
+    /// ↑ or ↓ in the sidebar: move the row that Enter opens.
+    pub(super) fn side_step(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let n = self.sidebar_rows(cx).len();
+        self.side_cursor = keys::step_index(self.side_cursor, delta, n);
+        if let Some(ix) = self.side_cursor {
+            self.side_scroll.scroll_to_item(ix, ScrollStrategy::Nearest);
+        }
+    }
+
+    /// Enter in the sidebar: what a click on the row does.
+    pub(super) fn side_activate(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        let rows = self.sidebar_rows(cx);
+        let Some(row) = self.side_cursor.and_then(|ix| rows.get(ix)) else {
+            return;
+        };
+        match *row {
+            Row::Changes => self.view = View::Changes,
+            Row::History => self.show_target(LogTarget::Head, cx),
+            Row::All => self.show_target(LogTarget::All, cx),
+            Row::Activity => self.show_activity(cx),
+            Row::Agents => self.show_agents(cx),
+            Row::Header { key, .. } => {
+                if !self.collapsed.remove(key) {
+                    self.collapsed.insert(key);
+                }
+            }
+            Row::Fold { key, .. } => {
+                if !self.expanded.remove(key) {
+                    self.expanded.insert(key);
+                }
+            }
+            Row::Branch(bi) => {
+                let refname = self.branches[bi].refname.clone();
+                self.show_target(LogTarget::Ref(refname), cx)
+            }
+            Row::Stash(si) => {
+                let index = self.stashes[si].index;
+                self.show_stash(index, cx)
+            }
+            Row::Pr(pi) => self.browse_pr(self.prs[pi].clone(), false, cx),
+            Row::Worktree(wi) => {
+                let w = self.worktrees[wi].clone();
+                let current = self.current_worktree == Some(wi);
+                if self.reviews_on_click(&w, current) {
+                    self.start_worktree_review(&w, cx)
+                } else {
+                    self.open_worktree(w.path, cx)
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// A row, with the ring while Enter opens it.
     fn render_side_row(&self, row: &Row, ix: usize, cx: &mut Context<Self>) -> AnyElement {
+        let ring = self.has_ring(KeyList::Sidebar) && self.side_cursor == Some(ix);
+        let radius = cx.theme().radius;
+        div()
+            .w_full()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, _| this.side_cursor = Some(ix)),
+            )
+            .child(self.render_side_row_content(row, ix, cx))
+            .when(ring, |d| d.child(keys::focus_ring(radius, cx)))
+            .into_any_element()
+    }
+
+    fn render_side_row_content(&self, row: &Row, ix: usize, cx: &mut Context<Self>) -> AnyElement {
         let t = cx.theme();
         let muted = t.colors.muted_foreground;
         let base = |active: bool| side_row(ix, active, cx);

@@ -231,6 +231,59 @@ impl GitApp {
         cx.notify();
     }
 
+    /// The file list that ↑ and ↓ move in: of the shown commit, stash or
+    /// review.
+    fn shown_files_scope(&self) -> Option<&'static str> {
+        match self.view {
+            View::History if self.detail.is_some() => Some("commit"),
+            View::Stash(_) if self.stash_detail.is_some() => Some("stash"),
+            View::Review if self.review.as_ref().is_some_and(|r| r.diff.is_some()) => {
+                Some("review")
+            }
+            _ => None,
+        }
+    }
+
+    /// ↑ or ↓ in the file list of the shown commit, stash or review: show
+    /// the file above or below.
+    pub(super) fn files_step(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let Some(scope) = self.shown_files_scope() else {
+            return;
+        };
+        let order: Vec<(usize, usize)> = self
+            .file_rows(scope, &self.scope_paths(scope), cx)
+            .into_iter()
+            .enumerate()
+            .filter_map(|(row, r)| match r {
+                FileRow::File { ix, .. } => Some((row, ix)),
+                FileRow::Dir(_) => None,
+            })
+            .collect();
+        let shown = match scope {
+            "commit" => self.detail_file,
+            "stash" => self.stash_file,
+            _ => self.review.as_ref().map_or(0, |r| r.file),
+        };
+        let at = order.iter().position(|&(_, ix)| ix == shown);
+        let Some(next) = keys::step_index(at, delta, order.len()) else {
+            return;
+        };
+        let (row, ix) = order[next];
+        match scope {
+            "commit" => {
+                self.detail_file = ix;
+                self.highlight_shown(cx);
+            }
+            "stash" => {
+                self.stash_file = ix;
+                self.highlight_shown(cx);
+            }
+            _ => self.show_review_file(ix, cx),
+        }
+        self.files_scroll
+            .scroll_to_item(row, ScrollStrategy::Nearest);
+    }
+
     /// The paths of the file list `scope`.
     fn scope_paths(&self, scope: &str) -> Vec<&str> {
         let detail = match scope {

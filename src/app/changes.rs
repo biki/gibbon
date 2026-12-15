@@ -115,6 +115,78 @@ impl GitApp {
         rows
     }
 
+    /// The file rows of the Changes list, in its order: the place of the
+    /// row, and (path, staged side).
+    fn change_files(&self, cx: &App) -> Vec<(usize, (String, bool))> {
+        self.change_rows(cx)
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, r)| match r {
+                Row::File { entry, staged, .. } => {
+                    Some((i, (self.status[entry].path.clone(), staged)))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// ↑ or ↓ in the Changes list: select the file above or below.
+    pub(super) fn change_step(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let files = self.change_files(cx);
+        let at = files
+            .iter()
+            .position(|(_, k)| Some(k) == self.change_sel.as_ref());
+        let Some(next) = keys::step_index(at, delta, files.len()) else {
+            return;
+        };
+        let (row, key) = files[next].clone();
+        self.change_sel = Some(key);
+        self.load_change_diff(cx);
+        self.changes_scroll
+            .scroll_to_item(row, ScrollStrategy::Nearest);
+    }
+
+    /// Space in the Changes list: stage or unstage the selected file, and
+    /// select the next file of the same list.
+    pub(super) fn stage_selected(&mut self, cx: &mut Context<Self>) {
+        let Some((path, staged)) = self.change_sel.clone() else {
+            return;
+        };
+        let files = self.change_files(cx);
+        let at = files
+            .iter()
+            .position(|(_, (p, s))| *p == path && *s == staged);
+        let next = at.and_then(|at| {
+            let same = |(_, (p, s)): &&(usize, (String, bool))| *s == staged && *p != path;
+            files[at + 1..]
+                .iter()
+                .find(same)
+                .or_else(|| files[..at].iter().rev().find(same))
+        });
+        if let Some((_, key)) = next {
+            self.change_sel = Some(key.clone());
+            self.load_change_diff(cx);
+        }
+        self.stage_paths(vec![path], staged, cx);
+    }
+
+    /// Stage the files `paths`, or unstage them when `staged`.
+    fn stage_paths(&mut self, paths: Vec<String>, staged: bool, cx: &mut Context<Self>) {
+        self.run_op(
+            if staged { "Unstaging…" } else { "Staging…" },
+            None,
+            move |repo| {
+                if staged {
+                    git::unstage(repo, &paths)
+                } else {
+                    git::stage(repo, &paths)
+                }
+                .map(|_| String::new())
+            },
+            cx,
+        )
+    }
+
     /// The first file that the Changes list shows: (path, staged side).
     pub(super) fn first_change(&self, cx: &App) -> Option<(String, bool)> {
         self.change_rows(cx).into_iter().find_map(|r| match r {
@@ -155,19 +227,25 @@ impl GitApp {
                 .child("No local changes.")
                 .into_any_element()
         } else {
-            uniform_list(
-                "changes",
-                n,
-                cx.processor(move |this, range: Range<usize>, _window, cx| {
-                    range
-                        .map(|i| this.render_change_row(&rows[i], i, cx))
-                        .collect::<Vec<_>>()
-                }),
-            )
-            .flex_1()
-            .px_1p5()
-            .py_1()
-            .into_any_element()
+            self.key_area(KeyList::Changes, cx)
+                .flex_1()
+                .min_h_0()
+                .child(
+                    uniform_list(
+                        "changes",
+                        n,
+                        cx.processor(move |this, range: Range<usize>, _window, cx| {
+                            range
+                                .map(|i| this.render_change_row(&rows[i], i, cx))
+                                .collect::<Vec<_>>()
+                        }),
+                    )
+                    .track_scroll(&self.changes_scroll)
+                    .size_full()
+                    .px_1p5()
+                    .py_1(),
+                )
+                .into_any_element()
         };
         let commit_box = v_flex()
             .flex_none()
@@ -432,22 +510,12 @@ impl GitApp {
                             })
                             .tooltip(if staged { "Unstage" } else { "Stage" })
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                let paths = vec![path.clone()];
-                                this.run_op(
-                                    if staged { "Unstaging…" } else { "Staging…" },
-                                    None,
-                                    move |repo| {
-                                        if staged {
-                                            git::unstage(repo, &paths)
-                                        } else {
-                                            git::stage(repo, &paths)
-                                        }
-                                        .map(|_| String::new())
-                                    },
-                                    cx,
-                                )
+                                this.stage_paths(vec![path.clone()], staged, cx)
                             })),
                     )
+                    .when(selected && self.has_ring(KeyList::Changes), |d| {
+                        d.child(keys::focus_ring(cx.theme().radius, cx))
+                    })
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {

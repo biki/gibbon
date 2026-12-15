@@ -37,6 +37,7 @@ use files::FileRow;
 use hover::{
     Off as _, button, checkbox, hover_fill, icon_label, primary, quiet, quiet_danger, secondary,
 };
+use keys::KeyList;
 use pane::{Memo, Part, keep};
 
 type IconName = gpui_kit::assets::IconName;
@@ -133,6 +134,7 @@ mod files;
 mod history;
 mod hover;
 mod image;
+mod keys;
 mod markdown;
 mod palette;
 mod pane;
@@ -166,6 +168,21 @@ pub enum View {
 pub struct GitApp {
     focus: FocusHandle,
     list_focus: FocusHandle,
+    /// The focus of each list that the keyboard can use (see `keys`).
+    keys: keys::KeyFocus,
+    /// The list whose selected row shows a ring in this frame.
+    ring: Option<keys::KeyList>,
+    /// The sidebar row that Enter opens, by its place in the rows.
+    side_cursor: Option<usize>,
+    /// The Activity move that Enter restores, by its index in `moves`.
+    move_cursor: Option<usize>,
+    /// The Agents card that Enter opens, by its index in `worktrees`.
+    agent_cursor: Option<usize>,
+    changes_scroll: UniformListScrollHandle,
+    /// The file list of the shown commit, stash or review: one shows at a
+    /// time.
+    files_scroll: UniformListScrollHandle,
+    moves_scroll: UniformListScrollHandle,
     repo: Option<Repo>,
     head: HeadInfo,
     /// Refs and status of the open repository have loaded once.
@@ -377,9 +394,17 @@ impl GitApp {
             // A closed tab frees the textures of its pictures.
             cx.on_release(|this, cx| this.image.clear(cx)),
         ];
-        GitApp {
+        let mut app = GitApp {
             focus: cx.focus_handle(),
-            list_focus: cx.focus_handle(),
+            list_focus: cx.focus_handle().tab_stop(true),
+            keys: keys::KeyFocus::new(cx),
+            ring: None,
+            side_cursor: None,
+            move_cursor: None,
+            agent_cursor: None,
+            changes_scroll: UniformListScrollHandle::new(),
+            files_scroll: UniformListScrollHandle::new(),
+            moves_scroll: UniformListScrollHandle::new(),
             repo: None,
             head: HeadInfo::default(),
             refs_loaded: false,
@@ -485,7 +510,9 @@ impl GitApp {
             diff_epoch: 0,
             panes: HashMap::new(),
             _subs: subs,
-        }
+        };
+        app.watch_key_focus(window, cx);
+        app
     }
 
     pub fn focus_handle(&self) -> FocusHandle {

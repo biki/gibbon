@@ -51,6 +51,8 @@ actions!(
         ToggleBlame,
         SelectPrev,
         SelectNext,
+        Activate,
+        ToggleStage,
     ]
 );
 
@@ -147,6 +149,10 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-,", OpenSettings, Some("Workspace")),
         KeyBinding::new("up", SelectPrev, Some("CommitList")),
         KeyBinding::new("down", SelectNext, Some("CommitList")),
+        KeyBinding::new("up", SelectPrev, Some("KeyList")),
+        KeyBinding::new("down", SelectNext, Some("KeyList")),
+        KeyBinding::new("enter", Activate, Some("KeyList")),
+        KeyBinding::new("space", ToggleStage, Some("KeyList")),
     ]);
 }
 

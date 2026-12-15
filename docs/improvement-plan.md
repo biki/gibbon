@@ -182,7 +182,7 @@ menus list the actions. Menus and tooltips were read in code, not seen.
 - The density of History and of the sidebar is right for the task.
 - Dialogs for deletes say what stays ("Its remote branch stays").
 
-### B1. Keyboard selection in all lists — P1 (checked, medium)
+### B1. Keyboard selection in all lists — P1 (checked, medium) — done
 
 Arrow keys work only in the commit list (`src/app/history.rs:143`,
 `src/main.rs:148`). Changes, the sidebar, Stashes, Activity, the files of

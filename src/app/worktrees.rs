@@ -36,7 +36,7 @@ impl GitApp {
     /// A click on the row of `w` reviews its work in this tab. The row of
     /// this tab's own worktree shows its Changes instead, and a worktree on
     /// the base branch opens in a tab: a review against itself is empty.
-    fn reviews_on_click(&self, w: &git::Worktree, current: bool) -> bool {
+    pub(super) fn reviews_on_click(&self, w: &git::Worktree, current: bool) -> bool {
         !current && !w.prunable && w.head.is_some() && (w.branch.is_none() || w.branch != self.base)
     }
 

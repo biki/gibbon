@@ -201,7 +201,7 @@ impl GitApp {
                 .into_any_element();
         }
         let n = memo.rows.len();
-        uniform_list(
+        let list = uniform_list(
             "moves",
             n,
             cx.processor(move |this, range: Range<usize>, _window, cx| {
@@ -213,9 +213,56 @@ impl GitApp {
                     .collect::<Vec<_>>()
             }),
         )
+        .track_scroll(&self.moves_scroll)
         .size_full()
-        .py_1()
-        .into_any_element()
+        .py_1();
+        self.key_area(KeyList::Activity, cx)
+            .size_full()
+            .child(list)
+            .into_any_element()
+    }
+
+    /// ↑ or ↓ in Activity: move the move that Enter restores.
+    pub(super) fn activity_step(&mut self, delta: isize, _: &mut Context<Self>) {
+        let rows = self.activity_memo().rows;
+        let order: Vec<(usize, usize)> = rows
+            .iter()
+            .enumerate()
+            .filter_map(|(row, r)| match *r {
+                Row::Move(m) => Some((row, m)),
+                Row::Day(_) => None,
+            })
+            .collect();
+        let at = order.iter().position(|&(_, m)| Some(m) == self.move_cursor);
+        if let Some(next) = keys::step_index(at, delta, order.len()) {
+            let (row, m) = order[next];
+            self.move_cursor = Some(m);
+            self.moves_scroll
+                .scroll_to_item(row, ScrollStrategy::Nearest);
+        }
+    }
+
+    /// Enter in Activity: open the Restore dialog of the selected move, when
+    /// it has a Restore button.
+    pub(super) fn activity_activate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mi) = self.move_cursor.filter(|&m| self.can_restore(m)) else {
+            return;
+        };
+        let m = &self.moves[mi];
+        if let Some(old) = m.old.clone() {
+            self.restore_dialog(m.refname.clone(), old, window, cx);
+        }
+    }
+
+    /// The move `mi` has a Restore button: the last move of a local branch
+    /// that dropped commits. Restoring an earlier one also takes away the
+    /// moves after it.
+    fn can_restore(&self, mi: usize) -> bool {
+        let m = &self.moves[mi];
+        m.rewrites()
+            && m.refname.starts_with("refs/heads/")
+            && m.old.is_some()
+            && self.moves.iter().position(|o| o.refname == m.refname) == Some(mi)
     }
 
     fn render_move(
@@ -230,9 +277,8 @@ impl GitApp {
         let m = &self.moves[mi];
         let local = m.refname.starts_with("refs/heads/");
         let rewrites = m.rewrites();
-        // Only the last move of a branch gets the button: restoring an
-        // earlier one also takes away the moves after it.
-        let last = self.moves.iter().position(|o| o.refname == m.refname) == Some(mi);
+        let restore = self.can_restore(mi);
+        let ring = self.has_ring(KeyList::Activity) && self.move_cursor == Some(mi);
         let (icon, color) = move_icon(m.kind, rewrites, cx);
         let fresh = m.time > self.activity_mark;
         let branch = match (&m.worktree, m.refname.as_str()) {
@@ -269,6 +315,11 @@ impl GitApp {
             .px_3()
             .gap_2()
             .child(hover_fill(t.colors.list_hover, px(0.)))
+            .when(ring, |d| d.child(keys::focus_ring(px(0.), cx)))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, _| this.move_cursor = Some(mi)),
+            )
             .child(
                 div()
                     .flex_none()
@@ -353,9 +404,12 @@ impl GitApp {
             )
             .child(
                 // The same width on every row, so the columns line up.
-                div().flex_none().w(px(108.)).flex().justify_end().when(
-                    rewrites && local && last && m.old.is_some(),
-                    |d| {
+                div()
+                    .flex_none()
+                    .w(px(108.))
+                    .flex()
+                    .justify_end()
+                    .when(restore, |d| {
                         let (mv, this) = (mv.clone(), this.clone());
                         d.child(
                             button(("restore", ix))
@@ -376,8 +430,7 @@ impl GitApp {
                                     });
                                 }),
                         )
-                    },
-                ),
+                    }),
             )
             .context_menu(move |menu, _, _| move_menu(menu, &mv, this.clone()))
             .into_any_element()
@@ -397,7 +450,7 @@ impl GitApp {
 
     /// Count what a restore of the local branch `refname` to `to` changes,
     /// then confirm it and move the branch.
-    fn restore_dialog(
+    pub(super) fn restore_dialog(
         &mut self,
         refname: String,
         to: String,

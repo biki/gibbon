@@ -405,6 +405,14 @@ impl GitApp {
         cx.notify();
     }
 
+    /// Space in the file list of a review: mark the shown file as viewed,
+    /// or not.
+    pub(super) fn toggle_viewed_selected(&mut self, cx: &mut Context<Self>) {
+        if let Some(ix) = self.review.as_ref().map(|r| r.file) {
+            self.toggle_viewed(ix, cx);
+        }
+    }
+
     /// The first file after `ix`, in the order of the list, that has no
     /// Viewed check. It starts again at the top.
     fn next_unviewed(&self, ix: usize, cx: &App) -> Option<usize> {
@@ -425,7 +433,7 @@ impl GitApp {
             .find(|&i| !self.is_viewed(i))
     }
 
-    fn show_review_file(&mut self, ix: usize, cx: &mut Context<Self>) {
+    pub(super) fn show_review_file(&mut self, ix: usize, cx: &mut Context<Self>) {
         if let Some(ui) = self.review.as_mut() {
             ui.file = ix;
             self.highlight_shown(cx);
@@ -749,6 +757,9 @@ impl GitApp {
                                 MouseButton::Left,
                                 cx.listener(move |this, _, _, cx| this.show_review_file(ix, cx)),
                             )
+                            .when(selected && this.has_ring(KeyList::Files), |d| {
+                                d.child(keys::focus_ring(cx.theme().radius, cx))
+                            })
                             .context_menu(move |menu, _, _| files::file_menu(menu, &path, &app))
                             .into_any_element()
                         }
@@ -756,9 +767,15 @@ impl GitApp {
                     .collect::<Vec<_>>()
             }),
         )
-        .flex_1()
+        .track_scroll(&self.files_scroll)
+        .size_full()
         .px_1p5()
         .py_1();
+        let list = self
+            .key_area(KeyList::Files, cx)
+            .flex_1()
+            .min_h_0()
+            .child(list);
         let border = cx.theme().colors.border;
         v_flex()
             .size_full()

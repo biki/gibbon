@@ -101,6 +101,7 @@ impl GitApp {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.update_ring(window);
         match part {
             Part::Sidebar => self.render_sidebar(memo, cx).into_any_element(),
             Part::Log => self.render_log(memo, cx).into_any_element(),

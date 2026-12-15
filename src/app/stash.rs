@@ -270,6 +270,9 @@ impl GitApp {
                                     cx.notify();
                                 }),
                             )
+                            .when(selected && this.has_ring(KeyList::Files), |d| {
+                                d.child(keys::focus_ring(cx.theme().radius, cx))
+                            })
                             .context_menu(move |menu, _, _| files::file_menu(menu, &path, &app))
                             .into_any_element()
                         }
@@ -277,9 +280,15 @@ impl GitApp {
                     .collect::<Vec<_>>()
             }),
         )
-        .flex_1()
+        .track_scroll(&self.files_scroll)
+        .size_full()
         .px_1p5()
         .py_1();
+        let list = self
+            .key_area(KeyList::Files, cx)
+            .flex_1()
+            .min_h_0()
+            .child(list);
         let border = cx.theme().colors.border;
         v_flex()
             .size_full()
