@@ -39,7 +39,7 @@ Order: smallest risk first.
   `cargo test`.
 - Cache `~/.cargo` and `target`.
 
-### A2. Rules for agents in `CLAUDE.md` (checked, small)
+### A2. Rules for agents in `CLAUDE.md` (checked, small) — done
 
 `CLAUDE.md` has 28 lines. It does not describe the modules, and it has no
 rules for check runs. Gibbon can reset, discard, delete branches, push
