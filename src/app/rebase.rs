@@ -131,7 +131,7 @@ impl GitApp {
                 v_flex()
                     .flex_1()
                     .child(div().font_weight(FontWeight::SEMIBOLD).child("Interactive rebase"))
-                    .child(div().text_size(px(12.)).text_color(muted).child(format!(
+                    .child(div().text_size(rems(text::SMALL)).text_color(muted).child(format!(
                         "Rewrite {n} commit{} of {head}. Oldest first: squash and fixup join the commit above.",
                         history::plural(n)
                     ))),
@@ -155,7 +155,7 @@ impl GitApp {
             .flex_none()
             .px_4()
             .gap_1()
-            .text_size(px(12.))
+            .text_size(rems(text::SMALL))
             .when(ui.plan.merges > 0, |d| {
                 d.pt_2()
                     .child(div().text_color(t.colors.yellow).child(format!(
@@ -264,7 +264,7 @@ impl GitApp {
                 div()
                     .w(px(22.))
                     .text_right()
-                    .text_size(px(11.))
+                    .text_size(rems(text::CAPTION))
                     .text_color(muted)
                     .child(if joins {
                         "↳".to_string()
@@ -278,7 +278,7 @@ impl GitApp {
                     .w(px(64.))
                     .flex_none()
                     .font_family(crate::theme::mono_font(cx))
-                    .text_size(px(11.5))
+                    .text_size(rems(text::SMALL))
                     .text_color(muted)
                     .child(step.sha[..7].to_string()),
             )

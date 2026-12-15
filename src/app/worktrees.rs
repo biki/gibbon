@@ -125,7 +125,7 @@ impl GitApp {
                     h_flex()
                         .flex_none()
                         .gap_0p5()
-                        .text_size(px(11.))
+                        .text_size(rems(text::CAPTION))
                         .text_color(t.colors.yellow)
                         .child(Icon::new(IconName::FilePen).size(px(11.)))
                         .child(changed.to_string()),
@@ -135,7 +135,7 @@ impl GitApp {
                 d.child(
                     div()
                         .flex_none()
-                        .text_size(px(11.))
+                        .text_size(rems(text::CAPTION))
                         .text_color(muted)
                         .child(format!("↑{ahead}")),
                 )
@@ -144,7 +144,7 @@ impl GitApp {
                 d.child(
                     div()
                         .flex_none()
-                        .text_size(px(11.))
+                        .text_size(rems(text::CAPTION))
                         .text_color(muted)
                         .child(age),
                 )

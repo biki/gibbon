@@ -39,6 +39,7 @@ use hover::{
 };
 use keys::KeyList;
 use pane::{Memo, Part, keep};
+use text_steps as text;
 
 type IconName = gpui_kit::assets::IconName;
 
@@ -1955,7 +1956,7 @@ impl GitApp {
             dialog
                 .title("Amend a pushed commit?")
                 .w(px(420.))
-                .child(div().text_size(px(13.)).child(format!(
+                .child(div().text_size(rems(text::BODY)).child(format!(
                     "The last commit is on {upstream} already. After the amend, a push \
                      needs git push --force-with-lease, which Gibbon does not do."
                 )))
@@ -2153,7 +2154,7 @@ impl GitApp {
                     h_flex()
                         .gap_1p5()
                         .mr_2()
-                        .text_size(px(12.))
+                        .text_size(rems(text::SMALL))
                         .text_color(muted)
                         .child(busy_spinner(muted))
                         .child(b),
@@ -2248,7 +2249,7 @@ impl GitApp {
             .border_t_1()
             .border_color(t.colors.border)
             .bg(t.colors.status_bar)
-            .text_size(px(11.))
+            .text_size(rems(text::CAPTION))
             .text_color(t.colors.muted_foreground)
             .when_some(running, |d, (label, secs, net)| {
                 d.child(
@@ -2457,7 +2458,7 @@ pub(super) fn segmented<L: Into<Segment> + Copy, T: Copy + PartialEq + 'static>(
                 .flex()
                 .items_center()
                 .rounded(px(5.))
-                .text_size(px(12.))
+                .text_size(rems(text::SMALL))
                 .cursor_pointer()
                 .when(selected, |d| {
                     d.bg(t.colors.primary)
@@ -2487,6 +2488,20 @@ fn field(state: &Entity<InputState>) -> Input {
         .small()
         .min_h(rems(2.))
         .text_size(rems(1.))
+}
+
+/// The steps of interface text, in rems: one rem is the interface text
+/// size of Settings, so all steps grow with it. Code text has its own size
+/// (`code_size`).
+pub(super) mod text_steps {
+    /// Section labels, counts, badges and the status bar.
+    pub const CAPTION: f32 = 11. / 13.;
+    /// Details under a row, hints and secondary lines.
+    pub const SMALL: f32 = 12. / 13.;
+    /// Rows, fields and buttons.
+    pub const BODY: f32 = 1.;
+    /// The title of the welcome screen.
+    pub const TITLE: f32 = 22. / 13.;
 }
 
 /// The turning circle that shows a git operation runs. It stands still when

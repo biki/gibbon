@@ -421,7 +421,7 @@ impl CloneDialog {
                     .gap_1p5()
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(rems(text::SMALL))
                             .text_color(muted)
                             .child("Clone into"),
                     )
@@ -442,7 +442,7 @@ impl CloneDialog {
                     .when_some(dest_error, |d, e| {
                         d.child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(rems(text::SMALL))
                                 .text_color(t.colors.danger)
                                 .child(e),
                         )
@@ -460,7 +460,7 @@ impl CloneDialog {
                         )
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(rems(text::SMALL))
                                 .text_color(muted)
                                 .truncate()
                                 .child(r.progress.line.clone()),
@@ -470,7 +470,7 @@ impl CloneDialog {
             .when_some(self.error.clone(), |d, e| {
                 d.child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(rems(text::SMALL))
                         .text_color(t.colors.danger)
                         .child(e),
                 )
@@ -483,7 +483,7 @@ impl CloneDialog {
         let muted = t.colors.muted_foreground;
         let note = |text: String| {
             div()
-                .text_size(px(12.))
+                .text_size(rems(text::SMALL))
                 .text_color(muted)
                 .child(text)
                 .into_any_element()
@@ -495,7 +495,7 @@ impl CloneDialog {
                     .h(px(LIST_HEIGHT + 22.))
                     .justify_center()
                     .gap_2()
-                    .text_size(px(12.))
+                    .text_size(rems(text::SMALL))
                     .text_color(muted)
                     .child(busy_spinner(muted))
                     .child("Loading your GitHub repositories…")
@@ -544,7 +544,13 @@ impl CloneDialog {
                 }
                 None => "No repository matches. Type owner/name, or paste a URL.".into(),
             };
-            list = list.child(div().p_2().text_size(px(12.)).text_color(muted).child(text));
+            list = list.child(
+                div()
+                    .p_2()
+                    .text_size(rems(text::SMALL))
+                    .text_color(muted)
+                    .child(text),
+            );
         }
         for (i, r) in rows.iter().enumerate() {
             list = list.child(self.render_row(i, r, this, cx));
@@ -553,7 +559,7 @@ impl CloneDialog {
             .gap_1()
             .child(
                 h_flex()
-                    .text_size(px(11.))
+                    .text_size(rems(text::CAPTION))
                     .text_color(muted)
                     .child(
                         div()
@@ -620,7 +626,7 @@ impl CloneDialog {
                                         .rounded(px(4.))
                                         .border_1()
                                         .border_color(t.colors.border)
-                                        .text_size(px(10.))
+                                        .text_size(rems(text::CAPTION))
                                         .text_color(muted)
                                         .child("archived"),
                                 )
@@ -629,7 +635,7 @@ impl CloneDialog {
                     .when(!r.description.is_empty(), |d| {
                         d.child(
                             div()
-                                .text_size(px(11.))
+                                .text_size(rems(text::CAPTION))
                                 .text_color(muted)
                                 .truncate()
                                 .child(r.description.clone()),
@@ -640,7 +646,7 @@ impl CloneDialog {
                 d.child(
                     div()
                         .flex_none()
-                        .text_size(px(11.))
+                        .text_size(rems(text::CAPTION))
                         .text_color(muted)
                         .child(fmt_age(r.pushed)),
                 )

@@ -315,7 +315,7 @@ it gives no reason.
 - Give the disabled button a tooltip with the reason ("Nothing to review:
   no commits ahead of main").
 
-### B10. Type steps — P3 (checked, medium)
+### B10. Type steps — P3 (checked, medium) — done
 
 The code sets 96 fixed sizes in 8 steps: 10, 10.5, 11, 11.5, 12, 12.5,
 13 and 22 px, beside `rems()` for fields and buttons. Seen with

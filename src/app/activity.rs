@@ -167,7 +167,7 @@ impl GitApp {
                     .child(div().font_weight(FontWeight::SEMIBOLD).child("Activity"))
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(rems(text::SMALL))
                             .text_color(muted)
                             .truncate()
                             .child(summary),
@@ -331,7 +331,7 @@ impl GitApp {
                 div()
                     .flex_none()
                     .w(px(40.))
-                    .text_size(px(11.5))
+                    .text_size(rems(text::SMALL))
                     .text_color(muted)
                     .child(time.clone()),
             )
@@ -350,7 +350,7 @@ impl GitApp {
                         t.colors.muted
                     })
                     .text_color(if local { t.colors.primary } else { muted })
-                    .text_size(px(11.))
+                    .text_size(rems(text::CAPTION))
                     .font_weight(FontWeight::MEDIUM)
                     .child(div().min_w_0().truncate().child(branch))
                     .when_some(checkout, |d, w| {
@@ -374,7 +374,7 @@ impl GitApp {
                 d.child(
                     div()
                         .flex_none()
-                        .text_size(px(11.5))
+                        .text_size(rems(text::SMALL))
                         .text_color(t.colors.green)
                         .child(format!("+{added}")),
                 )
@@ -388,7 +388,7 @@ impl GitApp {
                         .rounded(px(4.))
                         .bg(t.colors.red.opacity(0.14))
                         .text_color(t.colors.red)
-                        .text_size(px(11.))
+                        .text_size(rems(text::CAPTION))
                         .child(format!("{dropped} dropped")),
                 )
             })
@@ -398,7 +398,7 @@ impl GitApp {
                     .w(px(130.))
                     .text_right()
                     .font_family(crate::theme::mono_font(cx))
-                    .text_size(px(11.))
+                    .text_size(rems(text::CAPTION))
                     .text_color(muted)
                     .child(shas),
             )
@@ -576,7 +576,7 @@ fn day_row(label: SharedString, ix: usize, cx: &App) -> AnyElement {
         .px_3()
         .items_end()
         .pb_1()
-        .text_size(px(11.))
+        .text_size(rems(text::CAPTION))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(t.colors.muted_foreground)
         .child(label.to_uppercase())

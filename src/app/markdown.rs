@@ -352,7 +352,7 @@ fn side_view(
                     .px_6()
                     .border_b_1()
                     .border_color(t.colors.border)
-                    .text_size(px(12.))
+                    .text_size(rems(text::SMALL))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(color)
                     .child(text),

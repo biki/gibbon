@@ -115,7 +115,7 @@ impl GitApp {
             .gap_3()
             .border_b_1()
             .border_color(t.colors.border)
-            .text_size(px(11.))
+            .text_size(rems(text::CAPTION))
             .font_weight(FontWeight::MEDIUM)
             .text_color(muted)
             .child(div().w(px(graph_w.max(56.))).pl_2().child("Graph"))
@@ -272,7 +272,7 @@ impl GitApp {
                         )
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(rems(text::SMALL))
                                 .text_color(t.colors.muted_foreground)
                                 .truncate()
                                 .child(text),
@@ -281,7 +281,7 @@ impl GitApp {
                             d.child(
                                 h_flex()
                                     .gap_1()
-                                    .text_size(px(12.))
+                                    .text_size(rems(text::SMALL))
                                     .text_color(t.colors.muted_foreground)
                                     .children(badges)
                                     .child(div().min_w_0().truncate().child(text)),
@@ -421,7 +421,7 @@ impl GitApp {
                                 .rounded(px(4.))
                                 .bg(t.colors.green.opacity(0.15))
                                 .text_color(t.colors.green)
-                                .text_size(px(11.))
+                                .text_size(rems(text::CAPTION))
                                 .child(Icon::new(IconName::Check).size(px(11.)))
                                 .child("picked"),
                         )
@@ -458,7 +458,7 @@ impl GitApp {
                     .w(px(64.))
                     .flex_none()
                     .font_family(crate::theme::mono_font(cx))
-                    .text_size(px(11.5))
+                    .text_size(rems(text::SMALL))
                     .text_color(muted)
                     .when(in_head, |d| d.opacity(0.45))
                     .child(c.short().to_string()),
@@ -717,14 +717,14 @@ impl GitApp {
             .when(multi, |d| {
                 d.child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(rems(text::CAPTION))
                         .text_color(t.colors.primary)
                         .child(format!("{} commits selected", self.selected.len())),
                 )
             })
             .child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(rems(text::BODY))
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_clamp(2)
                     .child(memo.subject.clone()),
@@ -732,7 +732,7 @@ impl GitApp {
             .child(
                 h_flex()
                     .gap_1p5()
-                    .text_size(px(12.))
+                    .text_size(rems(text::SMALL))
                     .text_color(muted)
                     .child(avatar(&d.author, 16., cx))
                     .child(
@@ -753,7 +753,7 @@ impl GitApp {
                                 .px_1p5()
                                 .rounded(px(4.))
                                 .bg(t.colors.muted)
-                                .text_size(px(11.))
+                                .text_size(rems(text::CAPTION))
                                 .child("merge"),
                         )
                     })
@@ -764,7 +764,7 @@ impl GitApp {
                     h_flex()
                         .id("commit-body-toggle")
                         .gap_1()
-                        .text_size(px(12.))
+                        .text_size(rems(text::SMALL))
                         .text_color(muted)
                         .cursor_pointer()
                         .hover(|d| d.text_color(t.colors.foreground))
@@ -791,7 +791,7 @@ impl GitApp {
                             .id("commit-body")
                             .max_h(px(160.))
                             .overflow_y_scroll()
-                            .text_size(px(12.))
+                            .text_size(rems(text::SMALL))
                             .text_color(muted)
                             .child(memo.body.clone()),
                     )
@@ -986,7 +986,7 @@ fn ref_badge(r: &git::RefLabel, cx: &App) -> Div {
         .rounded(px(4.))
         .bg(bg)
         .text_color(fg)
-        .text_size(px(11.))
+        .text_size(rems(text::CAPTION))
         .font_weight(FontWeight::MEDIUM)
         .child(Icon::new(icon).size(px(11.)))
         .child(div().max_w(px(180.)).truncate().child(r.name.clone()))

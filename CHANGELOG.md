@@ -25,6 +25,7 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - In a narrow diff pane the blame column shows only the avatar and the age
 - The icon buttons above a diff are 28 pt, an easier target
 - Dialogs and the palette dim the window behind them
+- Section labels, counts, badges and the status bar grow with the interface text size
 
 ### Fixed
 

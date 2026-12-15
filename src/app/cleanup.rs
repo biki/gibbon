@@ -383,7 +383,7 @@ impl GitApp {
                             .off(checking > 0)
                             .child(
                                 div()
-                                    .text_size(px(12.))
+                                    .text_size(rems(text::SMALL))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(t.colors.muted_foreground)
                                     .child(format!("All {} {}", rows.len(), branches_word(rows.len()))),
@@ -404,7 +404,7 @@ impl GitApp {
                             .off(r.checking)
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(rems(text::BODY))
                                     .font_weight(FontWeight::MEDIUM)
                                     .truncate()
                                     .child(r.name.clone()),
@@ -424,7 +424,7 @@ impl GitApp {
                 .child(
                     v_flex()
                         .gap_3()
-                        .text_size(px(13.))
+                        .text_size(rems(text::BODY))
                         .child(format!(
                             "These branches are merged into {base}, or their remote branch is gone. \
                              Their remote branches stay."
@@ -595,7 +595,10 @@ fn row_facts(r: &CleanupRow, base: &str, cx: &App) -> impl IntoElement {
         ));
     }
     let muted = t.colors.muted_foreground;
-    let mut line = h_flex().flex_wrap().text_size(px(12.)).text_color(muted);
+    let mut line = h_flex()
+        .flex_wrap()
+        .text_size(rems(text::SMALL))
+        .text_color(muted);
     for (i, (text, loss)) in facts.into_iter().enumerate() {
         if i > 0 {
             line = line.child(div().px_1().child("·"));
@@ -620,14 +623,14 @@ fn summary(chosen: &[&CleanupRow], checking: usize, base: &str, cx: &App) -> imp
     if checking > 0 {
         return h_flex()
             .gap_1p5()
-            .text_size(px(12.))
+            .text_size(rems(text::SMALL))
             .text_color(muted)
             .child(Spinner::new().xsmall().color(muted))
             .child(format!("Checking {checking} {}…", branches_word(checking)));
     }
     let (text, loses) = summary_text(chosen, base);
     div()
-        .text_size(px(12.))
+        .text_size(rems(text::SMALL))
         .text_color(if loses { t.colors.red } else { muted })
         .child(text)
 }

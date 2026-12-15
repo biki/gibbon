@@ -631,13 +631,13 @@ impl GitApp {
             .when(!file.binary && !narrow, |d| {
                 d.child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(rems(text::SMALL))
                         .text_color(t.colors.green)
                         .child(format!("+{}", file.additions)),
                 )
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(rems(text::SMALL))
                         .text_color(t.colors.red)
                         .child(format!("−{}", file.deletions)),
                 )
@@ -989,7 +989,7 @@ impl GitApp {
             .child(
                 div()
                     .flex_1()
-                    .text_size(px(12.))
+                    .text_size(rems(text::SMALL))
                     .child(format!("{n} line{} selected", history::plural(n))),
             )
             .child(
@@ -1052,7 +1052,7 @@ impl GitApp {
             .gap_1()
             .bg(t.colors.primary.opacity(0.07))
             .font_family(crate::theme::mono_font(cx))
-            .text_size(px(11.5))
+            .text_size(px(metrics(cx).0 - 0.5))
             .text_color(t.colors.muted_foreground)
             .child(div().flex_1().min_w_0().truncate().child(line.text.clone()))
             .when(partial, |d| {
@@ -1200,7 +1200,7 @@ impl GitApp {
                     .h(px(line_h))
                     .pl(px(2. * NUM_W + SIGN_W))
                     .font_family(crate::theme::mono_font(cx))
-                    .text_size(px(11.5))
+                    .text_size(px(metrics(cx).0 - 0.5))
                     .text_color(muted)
                     .child(file.lines[i].text.clone())
                     .into_any_element();
@@ -1569,7 +1569,7 @@ pub(super) fn file_row(
     let counts = (!f.binary).then(|| {
         h_flex()
             .gap_1p5()
-            .text_size(px(11.))
+            .text_size(rems(text::CAPTION))
             .child(
                 div()
                     .text_color(cx.theme().colors.green)
@@ -1634,7 +1634,7 @@ pub(super) fn path_row(
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(11.))
+                            .text_size(rems(text::CAPTION))
                             .text_color(t.colors.muted_foreground)
                             .child(dir),
                     )
@@ -1660,7 +1660,7 @@ pub(super) fn change_badge(change: git::Change, cx: &App) -> impl IntoElement {
         .justify_center()
         .bg(color.opacity(0.16))
         .text_color(color)
-        .text_size(px(10.))
+        .text_size(rems(text::CAPTION))
         .font_weight(FontWeight::BOLD)
         .child(change.letter())
 }

@@ -341,7 +341,7 @@ impl GitApp {
                     .child(div().font_weight(FontWeight::SEMIBOLD).child("Agents"))
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(rems(text::SMALL))
                             .text_color(muted)
                             .truncate()
                             .child(parts.join(" · ")),
@@ -373,7 +373,7 @@ impl GitApp {
                 .child("This repository has one worktree.")
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(rems(text::SMALL))
                         .child("Agents that work in worktrees of their own show here."),
                 )
                 .into_any_element();
@@ -482,7 +482,7 @@ impl GitApp {
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(11.5))
+                            .text_size(rems(text::SMALL))
                             .text_color(muted)
                             .child(about.join(" · ")),
                     ),
@@ -497,7 +497,7 @@ impl GitApp {
                     .rounded_full()
                     .bg(color.opacity(0.14))
                     .text_color(color)
-                    .text_size(px(11.5))
+                    .text_size(rems(text::SMALL))
                     .font_weight(FontWeight::MEDIUM)
                     .child(div().size(px(6.)).rounded_full().bg(color))
                     .child(pill_text)
@@ -509,14 +509,14 @@ impl GitApp {
             (true, _) => v_flex()
                 .flex_1()
                 .gap_1()
-                .text_size(px(12.))
+                .text_size(rems(text::SMALL))
                 .text_color(muted)
                 .child(div().child(w.path.display().to_string()))
                 .child("The folder is gone. Forget the worktree to remove it from the list.")
                 .into_any_element(),
             (false, None) => v_flex()
                 .flex_1()
-                .text_size(px(12.))
+                .text_size(rems(text::SMALL))
                 .text_color(muted)
                 .child("Loading…")
                 .into_any_element(),
@@ -566,7 +566,7 @@ impl GitApp {
         let line = h_flex()
             .h(px(20.))
             .gap_1p5()
-            .text_size(px(12.))
+            .text_size(rems(text::SMALL))
             .text_color(t.colors.muted_foreground)
             .child(Icon::new(IconName::GitCommitHorizontal).size(px(13.)));
         if i.ahead == 0 && !on_base && w.head.is_some() {
@@ -595,7 +595,7 @@ impl GitApp {
                     .h(px(FILE_ROW_H))
                     .flex()
                     .items_center()
-                    .text_size(px(12.))
+                    .text_size(rems(text::SMALL))
                     .text_color(muted)
                     .child("No uncommitted changes"),
             );
@@ -620,7 +620,7 @@ impl GitApp {
                     .flex()
                     .items_center()
                     .pl(px(24.))
-                    .text_size(px(11.5))
+                    .text_size(rems(text::SMALL))
                     .text_color(muted)
                     .child(format!("and {more} more file{}", history::plural(more))),
             )
@@ -650,7 +650,7 @@ impl GitApp {
         h_flex()
             .h(px(20.))
             .gap_3()
-            .text_size(px(11.5))
+            .text_size(rems(text::SMALL))
             .text_color(muted)
             .when_some(track, |d, track| {
                 d.child(
@@ -818,7 +818,7 @@ fn file_line(f: &WorktreeFile, now: i64, cx: &App) -> impl IntoElement {
     h_flex()
         .h(px(FILE_ROW_H))
         .gap_2()
-        .text_size(px(12.5))
+        .text_size(rems(text::SMALL))
         .child(diff::change_badge(f.change, cx))
         .child(
             h_flex()
@@ -831,7 +831,7 @@ fn file_line(f: &WorktreeFile, now: i64, cx: &App) -> impl IntoElement {
                     div()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(11.))
+                        .text_size(rems(text::CAPTION))
                         .text_color(muted)
                         .child(dir),
                 ),
@@ -840,7 +840,7 @@ fn file_line(f: &WorktreeFile, now: i64, cx: &App) -> impl IntoElement {
             d.child(
                 div()
                     .flex_none()
-                    .text_size(px(11.))
+                    .text_size(rems(text::CAPTION))
                     .text_color(if fresh { t.colors.green } else { muted })
                     .child(fmt_age(m)),
             )

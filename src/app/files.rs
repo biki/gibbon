@@ -450,7 +450,7 @@ pub(super) fn files_bar(files: &[FileDiff], folders: Option<AnyElement>, cx: &Ap
         .h(px(30.))
         .px_3()
         .gap_2()
-        .text_size(px(12.))
+        .text_size(rems(text::SMALL))
         .text_color(t.colors.muted_foreground)
         .child(div().flex_1().min_w_0().truncate().child(format!(
             "{} file{} changed",

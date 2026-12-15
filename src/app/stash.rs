@@ -167,12 +167,17 @@ impl GitApp {
                             .truncate()
                             .child(stash.title().to_string()),
                     )
-                    .child(div().text_size(px(12.)).text_color(muted).child(format!(
-                        "{} · on {} · {}",
-                        stash.refname(),
-                        stash.branch().unwrap_or("?"),
-                        fmt_time(stash.time)
-                    ))),
+                    .child(
+                        div()
+                            .text_size(rems(text::SMALL))
+                            .text_color(muted)
+                            .child(format!(
+                                "{} · on {} · {}",
+                                stash.refname(),
+                                stash.branch().unwrap_or("?"),
+                                fmt_time(stash.time)
+                            )),
+                    ),
             )
             .child(
                 quiet_danger("stash-drop", IconName::Trash, "Drop…", cx)

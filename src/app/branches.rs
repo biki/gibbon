@@ -48,7 +48,7 @@ impl GitApp {
                         .gap_2()
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(rems(text::SMALL))
                                 .text_color(muted)
                                 .child(label.clone()),
                         )

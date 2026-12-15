@@ -385,7 +385,7 @@ impl GitApp {
                 .px_1p5()
                 .rounded(px(9.))
                 .bg(t.colors.muted)
-                .text_size(px(11.))
+                .text_size(rems(text::CAPTION))
                 .text_color(muted)
                 .child(text)
         };
@@ -397,7 +397,7 @@ impl GitApp {
                     None => (IconName::ChevronUp, "Show fewer".to_string()),
                 };
                 base(false)
-                    .text_size(px(12.))
+                    .text_size(rems(text::SMALL))
                     .text_color(muted)
                     .child(Icon::new(icon).size(px(14.)))
                     .child(text)
@@ -471,7 +471,7 @@ impl GitApp {
                                 .px_1p5()
                                 .rounded(px(9.))
                                 .bg(t.colors.primary.opacity(0.16))
-                                .text_size(px(11.))
+                                .text_size(rems(text::CAPTION))
                                 .text_color(t.colors.primary)
                                 .child(if new > 99 {
                                     "99+".to_string()
@@ -511,7 +511,7 @@ impl GitApp {
                                 .gap_1()
                                 .rounded(px(9.))
                                 .bg(t.colors.green.opacity(0.16))
-                                .text_size(px(11.))
+                                .text_size(rems(text::CAPTION))
                                 .text_color(t.colors.green)
                                 .child(div().size(px(5.)).rounded_full().bg(t.colors.green))
                                 .child(working.to_string()),
@@ -541,7 +541,7 @@ impl GitApp {
                     .px_2()
                     .gap_1()
                     .cursor_pointer()
-                    .text_size(px(11.))
+                    .text_size(rems(text::CAPTION))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(muted)
                     .child(
@@ -609,7 +609,7 @@ impl GitApp {
                     )
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(rems(text::CAPTION))
                             .text_color(muted)
                             .flex_none()
                             .child(format!("#{}", p.number)),
@@ -675,7 +675,7 @@ impl GitApp {
                     .child(label(s.title().to_string(), false))
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(rems(text::CAPTION))
                             .text_color(muted)
                             .child(fmt_time(s.time)),
                     )
@@ -733,7 +733,12 @@ impl GitApp {
                         d.child(icon)
                     })
                     .when_some(track, |d, s| {
-                        d.child(div().text_size(px(11.)).text_color(muted).child(s))
+                        d.child(
+                            div()
+                                .text_size(rems(text::CAPTION))
+                                .text_color(muted)
+                                .child(s),
+                        )
                     })
                     .on_mouse_down(
                         MouseButton::Left,

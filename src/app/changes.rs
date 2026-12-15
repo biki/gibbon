@@ -238,7 +238,7 @@ impl GitApp {
                         h_flex()
                             .max_w_full()
                             .gap_1p5()
-                            .text_size(px(12.))
+                            .text_size(rems(text::SMALL))
                             .child(Icon::new(IconName::GitCommitHorizontal).size(px(13.)))
                             .child(div().min_w_0().truncate().child(subject)),
                     )
@@ -309,7 +309,13 @@ impl GitApp {
                             } else {
                                 format!("Commit to {}", self.head_name())
                             })
-                            .child(div().ml_1().text_size(px(11.)).opacity(0.7).child("⌘↵")),
+                            .child(
+                                div()
+                                    .ml_1()
+                                    .text_size(rems(text::CAPTION))
+                                    .opacity(0.7)
+                                    .child("⌘↵"),
+                            ),
                     )
                     .on_click(cx.listener(|this, _, window, cx| this.commit(window, cx))),
             );
@@ -337,7 +343,7 @@ impl GitApp {
             .gap_2()
             .border_b_1()
             .border_color(t.colors.border)
-            .text_size(px(12.))
+            .text_size(rems(text::SMALL))
             .text_color(t.colors.muted_foreground)
             .child(
                 div()
@@ -376,7 +382,7 @@ impl GitApp {
             )
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(rems(text::SMALL))
                     .text_color(t.colors.muted_foreground)
                     .child(if conflicts > 0 {
                         format!(
@@ -451,7 +457,7 @@ impl GitApp {
                 .h(px(30.))
                 .px_2()
                 .gap_1()
-                .text_size(px(11.))
+                .text_size(rems(text::CAPTION))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(muted)
                 .child(div().flex_1().child(if staged {

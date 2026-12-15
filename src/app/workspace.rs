@@ -730,7 +730,7 @@ impl Workspace {
             )
             .child(
                 div()
-                    .text_size(px(22.))
+                    .text_size(rems(text::TITLE))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("Open a repository"),
             )
@@ -767,7 +767,7 @@ impl Workspace {
                                 .child(
                                     div()
                                         .flex_1()
-                                        .text_size(px(11.))
+                                        .text_size(rems(text::CAPTION))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(muted)
                                         .child("RECENT"),
@@ -804,7 +804,7 @@ impl Workspace {
                                     div()
                                         .flex_1()
                                         .truncate()
-                                        .text_size(px(11.))
+                                        .text_size(rems(text::CAPTION))
                                         .text_color(muted)
                                         .child(p.display().to_string()),
                                 )
@@ -862,7 +862,7 @@ fn tab_label(face: &Face, busy: bool, cx: &App) -> [AnyElement; 3] {
             .px_1p5()
             .rounded(px(9.))
             .bg(t.colors.muted)
-            .text_size(px(10.5))
+            .text_size(rems(text::CAPTION))
             .font_weight(FontWeight::NORMAL)
             .text_color(muted)
             .child(face.changed.to_string())

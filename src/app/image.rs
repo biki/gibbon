@@ -323,7 +323,7 @@ fn side_view(
                 .flex_none()
                 .justify_center()
                 .gap_1p5()
-                .text_size(px(12.))
+                .text_size(rems(text::SMALL))
                 .text_color(muted)
                 .when_some(label, |d, (text, color)| {
                     d.child(

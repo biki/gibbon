@@ -34,7 +34,12 @@ pub(super) fn open_settings(window: &mut Window, cx: &mut App) {
                     v_flex()
                         .flex_1()
                         .child(div().font_weight(FontWeight::MEDIUM).child(label))
-                        .child(div().text_size(px(12.)).text_color(muted).child(hint)),
+                        .child(
+                            div()
+                                .text_size(rems(text::SMALL))
+                                .text_color(muted)
+                                .child(hint),
+                        ),
                 )
                 .child(control)
         };
@@ -112,7 +117,7 @@ pub(super) fn open_settings(window: &mut Window, cx: &mut App) {
                 .child(
                     div()
                         .flex_none()
-                        .text_size(px(11.))
+                        .text_size(rems(text::CAPTION))
                         .text_color(muted)
                         .child("Preview"),
                 )
@@ -276,8 +281,13 @@ fn scheme_grid(current: &'static str, light: bool, cx: &App) -> AnyElement {
         .children(theme::SCHEMES.iter().enumerate().map(|(i, s)| {
             card(("scheme", i), s.id == current, cx)
                 .child(scheme_preview(if light { &s.light } else { &s.dark }))
-                .child(div().text_size(px(13.)).truncate().child(s.name))
-                .child(div().text_size(px(10.5)).text_color(muted).child(s.note))
+                .child(div().text_size(rems(text::BODY)).truncate().child(s.name))
+                .child(
+                    div()
+                        .text_size(rems(text::CAPTION))
+                        .text_color(muted)
+                        .child(s.note),
+                )
                 .on_click(move |_, _, cx| settings::update(cx, |set| set.theme = s.id.to_string()))
         }))
         .into_any_element()
@@ -336,13 +346,13 @@ fn font_grid(
                 .child(
                     div()
                         .font_family(f.family)
-                        .text_size(px(13.))
+                        .text_size(rems(text::BODY))
                         .truncate()
                         .child(f.name),
                 )
                 .child(
                     div()
-                        .text_size(px(10.5))
+                        .text_size(rems(text::CAPTION))
                         .text_color(t.colors.muted_foreground)
                         .child(f.note),
                 )

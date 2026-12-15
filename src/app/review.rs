@@ -558,7 +558,7 @@ impl GitApp {
                     )
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(rems(text::SMALL))
                             .text_color(if ui.error.is_some() {
                                 t.colors.red
                             } else {
