@@ -57,7 +57,7 @@ tags and remove worktrees.
 - Done: Add the interface rules that Part B makes (button roles, type
   steps, radius tokens).
 
-### A3. Impeccable in the repository (checked, small)
+### A3. Impeccable in the repository (checked, small) — done, with drafts
 
 The dashboard has the skill and 5 agents under `.claude/` (its commit
 `d9de27e`). Gibbon has no `.claude/` folder.
@@ -67,6 +67,12 @@ The dashboard has the skill and 5 agents under `.claude/` (its commit
   commit, or keep `.claude/` out of Git.
 - Run `/impeccable init` (writes `PRODUCT.md`) and `/impeccable document`
   (writes `DESIGN.md` from the code). Part B then has a written reference.
+
+Result: the skill has `license: Apache 2.0` in its front matter but no
+license file, so `.gitignore` keeps the copy out of Git.
+`PRODUCT.md` and `DESIGN.md` are drafts from the code, written after
+Part B, without the interview of the skill. They mark what needs a
+confirmation.
 
 ### A4. Small corrections (checked, very small)
 
