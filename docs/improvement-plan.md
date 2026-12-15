@@ -124,7 +124,7 @@ Result (2026-12-15, release build, Apple Silicon, `GIBBON_PROFILE=1`):
 first frame after a change of view. No steady frame is above 5 ms. Only
 the one switch frame to History is at 5.5 ms. So `v_flex` stays.
 
-### A8. gpui-kit upgrade (checked versions, effort unknown)
+### A8. gpui-kit upgrade (checked versions, effort unknown) — done
 
 Gibbon uses gpui-kit 0.7.1. The dashboard uses 0.12.0. crates.io has
 1.0.0. The crate has no changelog.
@@ -134,6 +134,14 @@ Gibbon uses gpui-kit 0.7.1. The dashboard uses 0.12.0. crates.io has
   They must move together.
 - Do this before B, if B needs kit features (for example an overlay
   scrim). Else do it after B.
+
+Result (2026-12-15): the upgrade to 1.0.0 was small. The new GPUI macros
+need Rust 1.100.1 (`trim_prefix_suffix`), and tree-sitter moves to 0.27.
+The grammars keep their versions. Two code changes: `open_window`
+returns a task, and `ScrollWheelEvent` / `on_scroll_wheel` are now
+`ScrollEvent` / `on_scroll`. Captures of six views matched the old build
+except for times and the hover of the palette. Not checked: menus,
+tooltips, drags, text input, and other behavior that needs the pointer.
 
 ### A9. Clippy pedantic, the part that pays (checked count, small)
 

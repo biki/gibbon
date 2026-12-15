@@ -329,9 +329,12 @@ fn open_window(cx: &mut App, path: Option<PathBuf>) {
             view
         },
     );
-    if let Err(e) = result {
-        eprintln!("failed to open window: {e}");
-    }
+    cx.spawn(async move |_| {
+        if let Err(e) = result.await {
+            eprintln!("failed to open window: {e}");
+        }
+    })
+    .detach();
 }
 
 #[cfg(test)]

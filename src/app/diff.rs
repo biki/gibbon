@@ -439,7 +439,7 @@ impl DiffScroll {
 
     /// Scroll sideways by the horizontal part of a wheel event. The list
     /// takes the vertical part.
-    fn wheel(&self, e: &ScrollWheelEvent, window: &Window) -> bool {
+    fn wheel(&self, e: &ScrollEvent, window: &Window) -> bool {
         let mut delta = e.delta.pixel_delta(window.line_height());
         if e.delta.precise() {
             self.0
@@ -942,7 +942,7 @@ impl GitApp {
                 .relative()
                 .flex_1()
                 .min_h_0()
-                .on_scroll_wheel(move |e, window, cx| {
+                .on_scroll(move |e, window, cx| {
                     if s.wheel(e, window)
                         && let Some(pane) = pane
                     {
