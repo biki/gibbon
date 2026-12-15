@@ -96,7 +96,8 @@ display. Seen once: a session with `x: -3300` opened on the main display.
   (`src/main.rs:175`, `src/session.rs`): store the display with the
   place, and open with `display_id`.
 - Add `GIBBON_DISPLAY=<name>` for check runs, as `DASH_DISPLAY`
-  (`wanted_display`, `display_named`). Document it in the README table.
+  (`wanted_display`, `display_named`). Document it in the table of UI
+  checks in CONTRIBUTING.md.
 
 ### A6. Time limit and stop for network commands (inferred, medium) — done
 

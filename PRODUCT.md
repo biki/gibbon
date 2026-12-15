@@ -53,7 +53,7 @@ changed, to pick commits into their branch, or to undo a bad move.
   has no HTML, no CSS and no browser. The web tools of Impeccable
   (`shot`, `detect`, `live`) do not apply. Check the interface with a
   check run (`GIBBON_BACKGROUND=1` and the other `GIBBON_*` variables in
-  README.md) and a capture of the window.
+  CONTRIBUTING.md) and a capture of the window.
 - macOS only for now. Linux and Windows are out of scope.
 - No synthetic clicks in checks: they land in the window on top.
 - Terms: "pick" for cherry-pick into the current branch, "browse" for a
@@ -73,10 +73,10 @@ changed, to pick commits into their branch, or to undo a bad move.
 
 ## Evidence on Hand
 
-- README.md with screenshots in `docs/screenshots/`, made by
-  `scripts/screenshots.sh` from the demo repository of
-  `scripts/screenshots/demo.py`. Its agent branches and commits are made
-  up for the screenshots.
+- README.md and `docs/manual.md` with screenshots in
+  `docs/screenshots/`, made by `scripts/screenshots.sh` from the demo
+  repository of `scripts/screenshots/demo.py`. Its agent branches and
+  commits are made up for the screenshots.
 - BACKLOG.md with the ranked ideas, CHANGELOG.md with the releases.
 - No usage numbers, no testimonials and no users to quote. Do not invent
   them.
