@@ -1,3 +1,7 @@
 /target
 .DS_Store
 /.codegraph
+# Impeccable (Apache 2.0) is copied from its source, not kept in Git: its
+# copy has no license file to ship with it.
+/.claude/skills/impeccable/
+/.claude/agents/impeccable-*.md
