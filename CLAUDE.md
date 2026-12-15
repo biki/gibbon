@@ -84,3 +84,22 @@ test or a check run must never change the user's repositories or remotes.
 - Never capture `GIBBON_DIALOG=clone`. `gh` reads its token from the
   Keychain also with a scratch `HOME`, so the dialog lists the user's
   private repositories.
+
+## Interface rules
+
+- Buttons have three roles (`src/app/hover.rs`). Use the same role for
+  the same action in each view.
+  - `primary`: filled, one main action for each view or dialog.
+  - `secondary`: outline, an action beside the main one.
+  - `quiet`: text with an icon, for the actions of a row or a header.
+  - `quiet_danger`: a `quiet` button for an action that loses work
+    (discard, drop). Keep a gap or a separator between it and staging.
+- `confirm` takes the kind of its button: `ButtonVariant::Danger` for an
+  action that loses work, `ButtonVariant::Primary` for a safe one.
+- Interface text uses the steps of `text_steps` in `src/app/mod.rs`
+  (`text::CAPTION`, `SMALL`, `BODY`, `TITLE`), in rems. Do not write
+  `text_size(px(..))` for interface text. Code text follows `code_size`.
+- Corners use `RADIUS_SM` (4), `RADIUS_MD` (6) or `RADIUS_LG` (8) from
+  `src/theme.rs`, or `rounded_full` for pills and avatars.
+- A list that the keyboard can use is a `key_area` (`src/app/keys.rs`),
+  and its selected row adds `focus_ring` while `has_ring` is true.

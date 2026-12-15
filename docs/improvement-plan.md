@@ -54,8 +54,8 @@ tags and remove worktrees.
   account, also when `HOME` points to a test folder (`gh` reads its token
   from the Keychain). A capture of it shows your private repositories.
   Add a rule, or give the dialog demo data in check runs.
-- Add the interface rules that Part B makes (button roles, type steps,
-  radius tokens).
+- Done: Add the interface rules that Part B makes (button roles, type
+  steps, radius tokens).
 
 ### A3. Impeccable in the repository (checked, small)
 
