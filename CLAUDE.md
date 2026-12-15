@@ -87,8 +87,11 @@ test or a check run must never change the user's repositories or remotes.
 
 ## Interface rules
 
-- Buttons have three roles (`src/app/hover.rs`). Use the same role for
-  the same action in each view.
+- Buttons in the views have three roles (`src/app/hover.rs`). Use the
+  same role for the same action in each view. Older code still builds
+  some kit buttons directly: the dialog footers (`dialog_footer`), the
+  Commit button, the Restore button of Activity and the title bar. New
+  buttons use a role.
   - `primary`: filled, one main action for each view or dialog.
   - `secondary`: outline, an action beside the main one.
   - `quiet`: text with an icon, for the actions of a row or a header.

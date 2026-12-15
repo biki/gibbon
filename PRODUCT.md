@@ -94,7 +94,8 @@ changed, to pick commits into their branch, or to undo a bad move.
 
 - The keyboard moves through the lists (↑ ↓, ↵, Space, ⇥), and the
   selected row shows a ring.
-- Text and status colors keep 4.5:1 or more, and a test checks the main
-  pairs of each scheme.
+- Text, muted text, code comments and the accent keep 4.5:1 or more on
+  their grounds, and a test checks these pairs for each scheme. Accent
+  text on a selected row in light mode is at 3.9:1.
 - "Reduce motion" in macOS stops the spinners.
 - No formal standard is set.

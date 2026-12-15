@@ -1,7 +1,9 @@
 # Improvement plan
 
-Status: **in progress**. Written on 2026-12-15 from a review of version 0.5.0
-(commit `f77a83d`). A heading that ends in "done" names a finished item.
+Status: **mostly done** (2026-12-15, branch `improvement-plan`). Written on
+2026-12-15 from a review of version 0.5.0 (commit `f77a83d`). A heading
+that ends in "done" names a finished item. Open: B6 needs a capture,
+A4 needs the screenshot run, and step 8 needs a new critique.
 
 This file lists work on quality and on the interface. Ideas for new
 features stay in `BACKLOG.md`.
@@ -74,7 +76,7 @@ license file, so `.gitignore` keeps the copy out of Git.
 Part B, without the interview of the skill. They mark what needs a
 confirmation.
 
-### A4. Small corrections (checked, very small)
+### A4. Small corrections (checked, very small) — partly done
 
 - Done: `src/app/mod.rs:2350`: the doc comment of `busy_spinner` is on
   `field`. Move it.
@@ -167,7 +169,7 @@ files of 114 to 563 lines, each with its tests, and `test_util.rs`. The
 test count stayed at 108. `src/app/mod.rs` is not split: it holds the
 state of a tab, and a split needs a design of its own.
 
-### A11. Dashboard code that makes backlog items cheap
+### A11. Dashboard code that makes backlog items cheap — skipped (backlog, not plan work)
 
 These are backlog items, not new findings.
 
