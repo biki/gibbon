@@ -537,7 +537,6 @@ impl GitApp {
                     .id(("side-head", ix))
                     .w_full()
                     .h(px(ROW_H))
-                    .mt_2()
                     .px_2()
                     .gap_1()
                     .cursor_pointer()

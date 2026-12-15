@@ -129,19 +129,39 @@ impl GitApp {
             .key_context("KeyList")
             .track_focus(self.keys.get(list))
             .on_action(cx.listener(move |this, _: &SelectPrev, window, cx| {
-                this.key_step(list, -1, window, cx)
+                if this.owns_keys(list, window, cx) {
+                    this.key_step(list, -1, window, cx)
+                }
             }))
             .on_action(cx.listener(move |this, _: &SelectNext, window, cx| {
-                this.key_step(list, 1, window, cx)
+                if this.owns_keys(list, window, cx) {
+                    this.key_step(list, 1, window, cx)
+                }
             }))
             .on_action(cx.listener(move |this, _: &Activate, window, cx| {
-                this.key_activate(list, window, cx)
+                if this.owns_keys(list, window, cx) {
+                    this.key_activate(list, window, cx)
+                }
             }))
-            .on_action(cx.listener(move |this, _: &ToggleStage, _, cx| this.key_toggle(list, cx)))
+            .on_action(cx.listener(move |this, _: &ToggleStage, window, cx| {
+                if this.owns_keys(list, window, cx) {
+                    this.key_toggle(list, cx)
+                }
+            }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _, window, cx| this.keys.get(list).focus(window, cx)),
             )
+    }
+
+    /// The list itself has the focus, not a button in it: a focused button
+    /// takes Enter and Space for its own click.
+    fn owns_keys(&self, list: KeyList, window: &Window, cx: &mut Context<Self>) -> bool {
+        let owns = self.keys.get(list).is_focused(window);
+        if !owns {
+            cx.propagate();
+        }
+        owns
     }
 
     fn key_step(&mut self, list: KeyList, delta: isize, _: &mut Window, cx: &mut Context<Self>) {
