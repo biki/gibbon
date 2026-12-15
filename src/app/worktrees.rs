@@ -384,7 +384,7 @@ pub(super) fn worktree_menu(
         }))
         .separator();
     if wt.prunable {
-        let (app, w) = (this.clone(), wt.clone());
+        let (app, w) = (this, wt.clone());
         return menu.item(
             PopupMenuItem::new("Forget…").on_click(move |_, window, cx| {
                 let w = w.clone();

@@ -207,7 +207,7 @@ impl GitApp {
             cx.processor(move |this, range: Range<usize>, _window, cx| {
                 range
                     .map(|i| match memo.rows[i] {
-                        Row::Day(ref label) => day_row(label.clone(), i, cx),
+                        Row::Day(ref label) => day_row(label, i, cx),
                         Row::Move(m) => this.render_move(m, i, &memo.times[m], cx),
                     })
                     .collect::<Vec<_>>()
@@ -432,7 +432,7 @@ impl GitApp {
                         )
                     }),
             )
-            .context_menu(move |menu, _, _| move_menu(menu, &mv, this.clone()))
+            .context_menu(move |menu, _, _| move_menu(menu, &mv, &this))
             .into_any_element()
     }
 
@@ -567,7 +567,7 @@ fn move_icon(kind: MoveKind, rewrites: bool, cx: &App) -> (IconName, Hsla) {
     (icon, color)
 }
 
-fn day_row(label: SharedString, ix: usize, cx: &App) -> AnyElement {
+fn day_row(label: &SharedString, ix: usize, cx: &App) -> AnyElement {
     let t = cx.theme();
     h_flex()
         .id(("day", ix))
@@ -586,7 +586,7 @@ fn day_row(label: SharedString, ix: usize, cx: &App) -> AnyElement {
 fn move_menu(
     menu: gpui_kit::component::menu::PopupMenu,
     m: &git::RefMove,
-    this: Entity<GitApp>,
+    this: &Entity<GitApp>,
 ) -> gpui_kit::component::menu::PopupMenu {
     let mut menu = menu;
     if m.refname.starts_with("refs/heads/") {

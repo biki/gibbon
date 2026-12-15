@@ -1289,17 +1289,17 @@ impl GitApp {
     /// stash, where that file has none yet.
     fn highlight_shown(&mut self, cx: &mut Context<Self>) {
         if let Some(d) = self.detail.clone() {
-            self.highlight_file(Shown::Commit, d, self.detail_file, cx);
+            self.highlight_file(Shown::Commit, &d, self.detail_file, cx);
         }
         if let Some(d) = self.stash_detail.clone() {
-            self.highlight_file(Shown::Stash, d, self.stash_file, cx);
+            self.highlight_file(Shown::Stash, &d, self.stash_file, cx);
         }
         if let Some((d, ix)) = self
             .review
             .as_ref()
             .and_then(|r| Some((r.diff.clone()?, r.file)))
         {
-            self.highlight_file(Shown::Review, d, ix, cx);
+            self.highlight_file(Shown::Review, &d, ix, cx);
         }
     }
 
@@ -1314,7 +1314,7 @@ impl GitApp {
     fn highlight_file(
         &mut self,
         of: Shown,
-        detail: Rc<CommitDetail>,
+        detail: &CommitDetail,
         ix: usize,
         cx: &mut Context<Self>,
     ) {
@@ -1355,11 +1355,11 @@ impl GitApp {
     }
 
     /// Stage, unstage or discard some lines of the shown working-tree diff.
-    fn apply_lines(&mut self, chosen: HashSet<usize>, op: PatchOp, cx: &mut Context<Self>) {
+    fn apply_lines(&mut self, chosen: &HashSet<usize>, op: PatchOp, cx: &mut Context<Self>) {
         let Some(file) = self.change_diff.clone() else {
             return;
         };
-        let Some(patch) = git::partial_patch(&file, &chosen, op) else {
+        let Some(patch) = git::partial_patch(&file, chosen, op) else {
             return;
         };
         self.line_sel.clear();
@@ -1392,7 +1392,7 @@ impl GitApp {
             ),
             "Discard",
             ButtonVariant::Danger,
-            move |this, cx| this.apply_lines(chosen.clone(), PatchOp::Discard, cx),
+            move |this, cx| this.apply_lines(&chosen, PatchOp::Discard, cx),
             window,
             cx,
         );
@@ -2086,7 +2086,7 @@ impl GitApp {
             .take(40)
             .cloned()
             .collect();
-        let switch_this = this.clone();
+        let switch_this = this;
         let branch_button = button("title-branch")
             .ghost()
             .large()

@@ -41,7 +41,7 @@ impl Repo {
     fn git_net(&self, args: &[&str]) -> Result<String> {
         let out = crate::process::output(command(&self.root, args), &self.root, NET_LIMIT)
             .with_context(|| format!("git {}", args.join(" ")))?;
-        finish(out)
+        finish(&out)
     }
 }
 
@@ -81,11 +81,11 @@ fn run_env(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<String> {
     let out = cmd
         .output()
         .with_context(|| format!("could not start git {}", args.join(" ")))?;
-    finish(out)
+    finish(&out)
 }
 
 /// The standard output of a git command, or its error message.
-fn finish(out: std::process::Output) -> Result<String> {
+fn finish(out: &std::process::Output) -> Result<String> {
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
         let msg = if err.is_empty() {
@@ -2680,7 +2680,7 @@ mod tests {
         assert_eq!(states.len(), 3, "the shared base is in HEAD");
 
         // Pick f3 then f1 as the UI orders them: oldest first.
-        cherry_pick(r, &[f1.clone(), f3.clone()], false).unwrap();
+        cherry_pick(r, &[f1, f3], false).unwrap();
         assert_eq!(head(r).branch.as_deref(), Some("main"));
         let subjects: Vec<String> = log(r, &LogTarget::Head, PathFilter::default())
             .unwrap()

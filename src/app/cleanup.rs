@@ -294,7 +294,7 @@ impl GitApp {
                     .spawn(async move { github::closed(&repo, None, CLOSED_PRS).ok() })
                     .await;
                 let _ = this.update(cx, |this, cx| {
-                    this.check_rows(gone, prs.map(Arc::new), epoch, cx)
+                    this.check_rows(gone, prs.map(Arc::new).as_ref(), epoch, cx)
                 });
             })
             .detach();
@@ -308,7 +308,7 @@ impl GitApp {
     fn check_rows(
         &mut self,
         rows: Vec<(usize, CleanupRow)>,
-        prs: Option<Arc<Vec<ClosedPr>>>,
+        prs: Option<&Arc<Vec<ClosedPr>>>,
         epoch: u64,
         cx: &mut Context<Self>,
     ) {
@@ -320,7 +320,7 @@ impl GitApp {
             return;
         }
         for (i, row) in rows {
-            let (repo, base, prs) = (repo.clone(), self.base.clone(), prs.clone());
+            let (repo, base, prs) = (repo.clone(), self.base.clone(), prs.cloned());
             cx.spawn(async move |this, cx| {
                 let row = cx
                     .background_executor()

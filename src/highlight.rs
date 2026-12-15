@@ -590,10 +590,10 @@ mod tests {
     }
 
     /// The colored text of each line of `patch`, highlighted with `texts`.
-    fn line_colors(patch: &str, texts: super::Texts) -> Vec<Vec<String>> {
+    fn line_colors(patch: &str, texts: &super::Texts) -> Vec<Vec<String>> {
         super::register_languages();
         let file = &crate::git::parse_patch(patch)[0];
-        let styles = super::compute(file, &HighlightTheme::default_dark(), &texts);
+        let styles = super::compute(file, &HighlightTheme::default_dark(), texts);
         file.lines
             .iter()
             .zip(styles.syntax)
@@ -615,24 +615,24 @@ mod tests {
     fn a_hunk_inside_a_string_gets_the_colors_of_the_file() {
         let old = "def f():\n    \"\"\"Doc.\n    in the string\n    \"\"\"\n";
         let new = format!("{old}    return 1\n");
-        let lines = line_colors(DOCSTRING_PATCH, (Some(old.into()), Some(new)));
+        let lines = line_colors(DOCSTRING_PATCH, &(Some(old.into()), Some(new)));
         assert_eq!(lines[1], ["    in the string"]);
         // From the hunk alone, the closing quotes open a string.
-        assert_ne!(line_colors(DOCSTRING_PATCH, (None, None))[1], lines[1]);
+        assert_ne!(line_colors(DOCSTRING_PATCH, &(None, None))[1], lines[1]);
         assert!(lines[3].iter().any(|w| w == "return"), "{:?}", lines[3]);
     }
 
     #[test]
     fn a_file_that_differs_from_the_diff_is_not_used() {
-        let lines = line_colors(DOCSTRING_PATCH, (None, Some("x = 1\n".into())));
-        assert_eq!(lines, line_colors(DOCSTRING_PATCH, (None, None)));
+        let lines = line_colors(DOCSTRING_PATCH, &(None, Some("x = 1\n".into())));
+        assert_eq!(lines, line_colors(DOCSTRING_PATCH, &(None, None)));
     }
 
     #[test]
     fn tabs_move_the_colors_of_the_file() {
         let patch = "diff --git a/a.py b/a.py\nindex 1111111..2222222 100644\n\
             --- a/a.py\n+++ b/a.py\n@@ -1,0 +1,1 @@\n+\tx = \"s\"\n";
-        let lines = line_colors(patch, (None, Some("\tx = \"s\"\n".into())));
+        let lines = line_colors(patch, &(None, Some("\tx = \"s\"\n".into())));
         assert_eq!(lines[1], ["\"s\""]);
     }
 

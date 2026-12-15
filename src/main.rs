@@ -92,7 +92,7 @@ fn main() {
         }
         theme::apply(cx);
         update::start(cx);
-        open_window(cx, arg.clone());
+        open_window(cx, arg);
         if !no_activate() {
             cx.activate(true);
         }

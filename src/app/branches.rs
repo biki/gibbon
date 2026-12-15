@@ -114,11 +114,10 @@ impl GitApp {
 
     pub(super) fn rename_branch_dialog(
         &mut self,
-        branch: Branch,
+        old: String,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let old = branch.name.clone();
         self.prompt(
             "Rename branch",
             format!("New name for {old}:"),
@@ -245,11 +244,10 @@ impl GitApp {
     /// Confirm, delete; if git refuses an unmerged branch, confirm again.
     pub(super) fn delete_branch_dialog(
         &mut self,
-        branch: Branch,
+        name: String,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let name = branch.name.clone();
         self.confirm(
             "Delete branch?",
             format!("This deletes the local branch {name}. Its remote branch stays."),

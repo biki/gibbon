@@ -65,7 +65,7 @@ fn report(name: &str, kind: &str, mut frames: Vec<Duration>) {
 }
 
 /// Measure the views of `app`, after its data has loaded.
-pub(super) fn start(app: Entity<GitApp>, window: &mut Window, cx: &mut App) {
+pub(super) fn start(app: &Entity<GitApp>, window: &mut Window, cx: &mut App) {
     let n: usize = std::env::var("GIBBON_PROFILE_FRAMES")
         .ok()
         .and_then(|v| v.parse().ok())

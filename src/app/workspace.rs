@@ -159,7 +159,7 @@ impl Workspace {
             None => None,
         };
         match start {
-            Some(p) => self.open(p, window, cx),
+            Some(p) => self.open(&p, window, cx),
             None if !self.tabs.is_empty() => {
                 self.activate(s.active.min(self.tabs.len() - 1), window, cx)
             }
@@ -168,7 +168,7 @@ impl Workspace {
         if let Some(app) = self.active_app().cloned() {
             app.update(cx, |app, cx| app.apply_check_env(window, cx));
             if super::profile::enabled() {
-                super::profile::start(app, window, cx);
+                super::profile::start(&app, window, cx);
             }
         }
         self.check_clone = std::env::var("GIBBON_DIALOG").as_deref() == Ok("clone");
@@ -212,7 +212,7 @@ impl Workspace {
     }
 
     /// Show the repository that contains `path`: its tab, or a new tab.
-    fn open(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    fn open(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
         self.open_after(path, None, window, cx);
     }
 
@@ -220,12 +220,12 @@ impl Workspace {
     /// tab `after`, else at the end.
     fn open_after(
         &mut self,
-        path: PathBuf,
+        path: &Path,
         after: Option<usize>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let repo = match Repo::discover(&path) {
+        let repo = match Repo::discover(path) {
             Ok(repo) => repo,
             Err(e) => {
                 self.toasts
@@ -267,7 +267,7 @@ impl Workspace {
             let Some(path) = paths.into_iter().next() else {
                 return;
             };
-            let _ = this.update_in(cx, |this, window, cx| this.open(path, window, cx));
+            let _ = this.update_in(cx, |this, window, cx| this.open(&path, window, cx));
         })
         .detach();
     }
@@ -280,7 +280,7 @@ impl Workspace {
         }
         let dialog = cx.new(|cx| CloneDialog::new(window, cx));
         let sub = cx.subscribe_in(&dialog, window, |this, _, done: &Cloned, window, cx| {
-            this.open(done.path.clone(), window, cx);
+            this.open(&done.path, window, cx);
             let msg = format!("Cloned {}", done.name);
             this.toasts.push((Some(true), msg));
             cx.notify();
@@ -388,13 +388,13 @@ impl Workspace {
             return;
         };
         match event {
-            AppEvent::Open(path) => self.open(path.clone(), window, cx),
+            AppEvent::Open(path) => self.open(path, window, cx),
             AppEvent::OpenWorktree(path) => {
                 let new = self.tab_of(path).is_none();
                 // Next to the last tab of the repository's worktrees.
                 let siblings = app.read(cx).worktree_paths();
                 let after = self.tabs.iter().rposition(|t| siblings.contains(&t.key));
-                self.open_after(path.clone(), after, window, cx);
+                self.open_after(path, after, window, cx);
                 if new && let Some(app) = self.active_app().cloned() {
                     app.update(cx, |app, cx| app.show_changes_if_new(cx));
                 }
@@ -695,7 +695,7 @@ impl Workspace {
                     let (p, this) = (path.clone(), this.clone());
                     menu = menu.item(PopupMenuItem::new(name).on_click(move |_, window, cx| {
                         let p = p.clone();
-                        this.update(cx, |ws, cx| ws.open(p, window, cx));
+                        this.update(cx, |ws, cx| ws.open(&p, window, cx));
                     }));
                 }
                 if !closed.is_empty() {
@@ -810,7 +810,7 @@ impl Workspace {
                                 )
                                 .on_click(move |_, window, cx| {
                                     let path = path.clone();
-                                    this.update(cx, |ws, cx| ws.open(path, window, cx));
+                                    this.update(cx, |ws, cx| ws.open(&path, window, cx));
                                 })
                         })),
                 )

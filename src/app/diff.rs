@@ -346,10 +346,10 @@ impl DiffScroll {
     /// Show the rows `wraps`, None when lines do not wrap. When the rows on
     /// screen change, because lines start or stop to wrap or wrap at another
     /// width, the top line stays at the top. Each row is `row_h` high.
-    fn show_wraps(&self, wraps: Option<Rc<WrapRows>>, row_h: Pixels) {
+    fn show_wraps(&self, wraps: Option<&Rc<WrapRows>>, row_h: Pixels) {
         let s = &self.0;
-        let old = s.shown_wraps.replace(wraps.clone());
-        let same = match (&old, &wraps) {
+        let old = s.shown_wraps.replace(wraps.cloned());
+        let same = match (&old, wraps) {
             (None, None) => true,
             (Some(a), Some(b)) => Rc::ptr_eq(a, b),
             _ => false,
@@ -864,7 +864,7 @@ impl GitApp {
                     })
                 })
             });
-            scroll.show_wraps(wraps.clone(), px(line_h));
+            scroll.show_wraps(wraps.as_ref(), px(line_h));
             // A line of a commit that a blamed line led to.
             if let Some((_, _, no)) = self.pending_line.take_if(|(sha, path, _)| {
                 id == "commit-diff" && *sha == source && *path == file.path
@@ -889,7 +889,7 @@ impl GitApp {
             scroll.0.rows_h.set(px(line_h) * n as f32);
             let (_, room_below) = scroll.bars();
             scroll.0.room_below.set(room_below);
-            let (f, st, s) = (file.clone(), styles.clone(), scroll.clone());
+            let (f, st, s) = (file.clone(), styles, scroll.clone());
             let mut list = uniform_list(
                 id,
                 n,
@@ -1022,7 +1022,7 @@ impl GitApp {
                         } else {
                             PatchOp::Stage
                         };
-                        this.apply_lines(chosen, op, cx)
+                        this.apply_lines(&chosen, op, cx)
                     })),
             )
     }
@@ -1104,7 +1104,7 @@ impl GitApp {
                             } else {
                                 PatchOp::Stage
                             };
-                            this.apply_lines(hunk_lines(&f, i), op, cx)
+                            this.apply_lines(&hunk_lines(&f, i), op, cx)
                         }
                     })),
                 )

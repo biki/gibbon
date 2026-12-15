@@ -810,7 +810,7 @@ impl GitApp {
                                 },
                             ));
                             let (this4, this5) = (this.clone(), this.clone());
-                            let (ren, del) = (menu_branch.clone(), menu_branch.clone());
+                            let (ren, del) = (menu_branch.name.clone(), menu_branch.clone());
                             menu = menu.item(PopupMenuItem::new("Rename…").on_click(
                                 move |_, window, cx| {
                                     let b = ren.clone();
@@ -823,7 +823,7 @@ impl GitApp {
                                 PopupMenuItem::new("Delete…")
                                     .disabled(del.is_head)
                                     .on_click(move |_, window, cx| {
-                                        let b = del.clone();
+                                        let b = del.name.clone();
                                         this5.update(cx, |app, cx| {
                                             app.delete_branch_dialog(b, window, cx)
                                         });

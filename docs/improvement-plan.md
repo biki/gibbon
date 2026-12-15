@@ -143,7 +143,7 @@ returns a task, and `ScrollWheelEvent` / `on_scroll_wheel` are now
 except for times and the hover of the palette. Not checked: menus,
 tooltips, drags, text input, and other behavior that needs the pointer.
 
-### A9. Clippy pedantic, the part that pays (checked count, small)
+### A9. Clippy pedantic, the part that pays (checked count, small) — done
 
 About 20 findings can be worth a fix: `redundant_clone` (9) and
 `needless_pass_by_value` (10). Ignore the rest. The 76 hits of
