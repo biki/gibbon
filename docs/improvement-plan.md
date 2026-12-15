@@ -1,7 +1,7 @@
 # Improvement plan
 
-Status: **planned**. Written on 2026-12-15 from a review of version 0.5.0
-(commit `f77a83d`). No item is started.
+Status: **in progress**. Written on 2026-12-15 from a review of version 0.5.0
+(commit `f77a83d`). A heading that ends in "done" names a finished item.
 
 This file lists work on quality and on the interface. Ideas for new
 features stay in `BACKLOG.md`.
@@ -29,7 +29,7 @@ features stay in `BACKLOG.md`.
 
 Order: smallest risk first.
 
-### A1. CI for build, test, clippy and format (checked, small)
+### A1. CI for build, test, clippy and format (checked, small) — done
 
 `.github/workflows/commits.yml` checks only commit subjects.
 `release.yml` builds the bundle on a tag. No workflow runs `cargo`.

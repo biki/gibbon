@@ -7,6 +7,10 @@ git config core.hooksPath .githooks   # once per clone: checks formatting and co
 cargo test
 ```
 
+CI (`.github/workflows/rust.yml`) runs `cargo fmt --check`,
+`cargo clippy --all-targets -- -D warnings` and `cargo test` on each pull
+request and on each push to `main`.
+
 ## Formatting
 
 The code follows the default rustfmt style, with no `rustfmt.toml`. Run
