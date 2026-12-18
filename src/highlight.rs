@@ -83,6 +83,12 @@ pub fn language_for(path: &str) -> Option<&'static str> {
         "cmakelists.txt" => return Some("cmake"),
         "cargo.lock" => return Some("toml"),
         ".bashrc" | ".zshrc" | ".profile" => return Some("bash"),
+        ".bash_profile" | ".bash_login" | ".bash_logout" | ".bash_aliases" | ".zprofile"
+        | ".zshenv" | ".zlogin" | ".zlogout" | ".envrc" | "pkgbuild" => return Some("bash"),
+        "gemfile" | "rakefile" | "podfile" | "brewfile" | "vagrantfile" | "fastfile"
+        | "config.ru" => return Some("ruby"),
+        // Starlark, a dialect of Python.
+        "tiltfile" => return Some("python"),
         "export_presets.cfg" | "override.cfg" => return Some("godot_resource"),
         _ => {}
     }
@@ -92,10 +98,12 @@ pub fn language_for(path: &str) -> Option<&'static str> {
         "ts" | "mts" | "cts" => "typescript",
         "tsx" => "tsx",
         "js" | "mjs" | "cjs" | "jsx" => "javascript",
-        "json" | "jsonc" => "json",
-        "py" | "pyi" => "python",
+        "json" | "jsonc" | "jsonl" | "ndjson" | "geojson" | "webmanifest" | "code-workspace"
+        | "babelrc" | "ipynb" => "json",
+        // Starlark files of Bazel are a dialect of Python.
+        "py" | "pyi" | "pyw" | "bzl" | "bazel" | "star" => "python",
         "go" => "go",
-        "rb" => "ruby",
+        "rb" | "gemspec" | "podspec" | "rake" => "ruby",
         "java" => "java",
         "kt" | "kts" => "kotlin",
         "swift" => "swift",
@@ -107,7 +115,7 @@ pub fn language_for(path: &str) -> Option<&'static str> {
         "md" | "markdown" | "mdx" => "markdown",
         "toml" => "toml",
         "yml" | "yaml" => "yaml",
-        "sh" | "bash" | "zsh" => "bash",
+        "sh" | "bash" | "zsh" | "ksh" => "bash",
         "sql" => "sql",
         "lua" => "lua",
         "php" => "php",
@@ -122,8 +130,11 @@ pub fn language_for(path: &str) -> Option<&'static str> {
         "ejs" => "ejs",
         "cmake" => "cmake",
         "mk" => "make",
+        "diff" | "patch" => "diff",
         "gd" => "gdscript",
-        "tscn" | "escn" | "tres" | "godot" | "import" => "godot_resource",
+        "tscn" | "escn" | "tres" | "godot" | "import" | "gdextension" | "gdnlib" | "gdns" => {
+            "godot_resource"
+        }
         "gdshader" | "gdshaderinc" => "gdshader",
         _ => return None,
     })
@@ -200,8 +211,13 @@ fn repaired_languages(registry: &LanguageRegistry) -> Vec<GrammarConfig> {
         tree_sitter_cmake::LANGUAGE.into(),
         tree_sitter_cmake::HIGHLIGHTS_QUERY,
     ));
-    // The grammars of these come without a query.
-    for (name, query) in [("proto", PROTO_QUERY), ("graphql", GRAPHQL_QUERY)] {
+    // The grammars of these come without a query. The query of the diff
+    // grammar gives removed lines the keyword color, not a red.
+    for (name, query) in [
+        ("proto", PROTO_QUERY),
+        ("graphql", GRAPHQL_QUERY),
+        ("diff", DIFF_QUERY),
+    ] {
         if let Some(language) = registry.language(name).and_then(|c| c.language) {
             out.push(own(name, language, query));
         }
@@ -270,6 +286,15 @@ const GRAPHQL_QUERY: &str = r#"
 [(null_value) (enum_value)] @constant
 (comment) @comment
 ["(" ")" "[" "]" "{" "}"] @punctuation.bracket
+"#;
+
+/// Patch files: added lines green, removed lines red.
+const DIFF_QUERY: &str = r#"
+[(addition) (new_file)] @string
+[(deletion) (old_file)] @tag
+(location) @attribute
+(commit) @constant
+(command) @keyword
 "#;
 
 /// GDScript of Godot 3 and 4. When two patterns capture the same node, the
@@ -656,6 +681,7 @@ mod tests {
             ("player.gd", "func f():\n\treturn 1  # c"),
             ("main.tscn", "[node name=\"A\"]\n; c"),
             ("water.gdshader", "shader_type spatial; // c"),
+            ("fix.patch", "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n"),
         ];
         for (path, text) in samples {
             let lang = language_for(path).unwrap();
@@ -756,6 +782,20 @@ mod tests {
     }
 
     #[test]
+    fn patch_colors_added_and_removed_lines() {
+        let text = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n";
+        assert_roles(
+            "diff",
+            text,
+            &[
+                ("-old", "tag"),
+                ("+new", "string"),
+                ("@@ -1 +1 @@", "attribute"),
+            ],
+        );
+    }
+
+    #[test]
     fn tsx_colors_keywords_strings_comments_and_tags() {
         let words = colored(
             "tsx",
@@ -841,6 +881,17 @@ mod tests {
         assert_eq!(language_for("project.godot"), Some("godot_resource"));
         assert_eq!(language_for("export_presets.cfg"), Some("godot_resource"));
         assert_eq!(language_for("water.gdshader"), Some("gdshader"));
+        assert_eq!(
+            language_for("addons/a/a.gdextension"),
+            Some("godot_resource")
+        );
+        assert_eq!(language_for("fix.patch"), Some("diff"));
+        assert_eq!(language_for("Gemfile"), Some("ruby"));
+        assert_eq!(language_for("a.gemspec"), Some("ruby"));
+        assert_eq!(language_for("notebook.ipynb"), Some("json"));
+        assert_eq!(language_for(".bash_profile"), Some("bash"));
+        assert_eq!(language_for("tools/defs.bzl"), Some("python"));
+        assert_eq!(language_for("BUILD.bazel"), Some("python"));
         assert_eq!(language_for("LICENSE"), None);
     }
 }

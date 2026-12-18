@@ -9,6 +9,7 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - Syntax colors for Godot files: GDScript (.gd), scenes and resources (.tscn, .tres), shaders
+- Syntax colors for .patch, .ipynb, Gemfile, Podfile, Bazel, shell profile and .gdextension files
 
 ## [0.6.0] - 2026-12-15
 
