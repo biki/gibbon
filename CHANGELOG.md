@@ -6,6 +6,8 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-18
+
 ### Added
 
 - Syntax colors for Godot files: GDScript (.gd), scenes and resources (.tscn, .tres), shaders
@@ -136,7 +138,8 @@ The first release: a native Git client for macOS, built on GPUI.
 - Light and dark themes, five color themes, and a choice of interface and code fonts
 - Automatic updates from the GitHub releases
 
-[Unreleased]: https://github.com/biki/gibbon/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/biki/gibbon/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/biki/gibbon/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/biki/gibbon/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/biki/gibbon/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/biki/gibbon/compare/v0.3.1...v0.4.0
