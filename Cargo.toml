@@ -37,6 +37,8 @@ tree-sitter-objc = "3.0"
 tree-sitter-xml = "0.7"
 tree-sitter-ini = "1.4"
 tree-sitter-containerfile = "0.9"
+tree-sitter-glsl = "0.2"
+tree-sitter-hlsl = "0.2"
 
 # Debug builds optimize the dependencies. Unoptimized, GPUI needs about six
 # times the work for each frame, and scrolling stutters. Gibbon itself stays

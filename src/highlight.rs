@@ -113,6 +113,9 @@ pub fn language_for(path: &str) -> Option<&'static str> {
         "swift" => "swift",
         "c" | "h" => "c",
         "m" | "mm" => "objc",
+        "glsl" | "vert" | "frag" | "geom" | "comp" | "tesc" | "tese" => "glsl",
+        // Unity and Unreal write their shaders in HLSL too.
+        "hlsl" | "hlsli" | "fx" | "fxh" | "cginc" | "compute" | "usf" | "ush" => "hlsl",
         "cc" | "cpp" | "cxx" | "hpp" | "hh" | "hxx" => "cpp",
         "cs" => "csharp",
         "css" | "scss" => "css",
@@ -253,7 +256,7 @@ fn repaired_languages(registry: &LanguageRegistry) -> Vec<GrammarConfig> {
     // C query. Its pattern with `#has-ancestor?` would color each identifier
     // as a property: tree-sitter does not know that predicate of Neovim and
     // ignores it.
-    let objc = tree_sitter_objc::HIGHLIGHTS_QUERY.replace(OBJC_EDITOR_PATTERN, "");
+    let objc = from_neovim(&tree_sitter_objc::HIGHLIGHTS_QUERY.replace(OBJC_EDITOR_PATTERN, ""));
     out.push(own(
         "objc",
         tree_sitter_objc::LANGUAGE.into(),
@@ -274,6 +277,23 @@ fn repaired_languages(registry: &LanguageRegistry) -> Vec<GrammarConfig> {
         tree_sitter_containerfile::LANGUAGE.into(),
         tree_sitter_containerfile::HIGHLIGHTS_QUERY,
     ));
+    // The GLSL query adds to the C query.
+    let glsl = from_neovim(tree_sitter_glsl::HIGHLIGHTS_QUERY);
+    out.push(own(
+        "glsl",
+        tree_sitter_glsl::LANGUAGE_GLSL.into(),
+        &without_variables(&format!("{glsl}{}", tree_sitter_c::HIGHLIGHT_QUERY)),
+    ));
+    // The HLSL grammar extends the C++ grammar and comes without a query.
+    out.push(own(
+        "hlsl",
+        tree_sitter_hlsl::LANGUAGE_HLSL.into(),
+        &without_variables(&format!(
+            "{HLSL_QUERY}{}{}",
+            tree_sitter_cpp::HIGHLIGHT_QUERY,
+            tree_sitter_c::HIGHLIGHT_QUERY
+        )),
+    ));
     out
 }
 
@@ -287,6 +307,22 @@ fn without_variables(query: &str) -> String {
         .filter(|line| line.trim() != "(identifier) @variable")
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// `query` of Neovim with the names that Gibbon colors: qualifiers,
+/// storage classes and includes become keywords, methods become functions.
+/// `#lua-match?` becomes `#match?`: the Lua patterns of these queries are
+/// also regular expressions.
+fn from_neovim(query: &str) -> String {
+    [
+        ("#lua-match?", "#match?"),
+        ("@type.qualifier", "@keyword"),
+        ("@storageclass", "@keyword"),
+        ("@include", "@keyword"),
+        ("@method", "@function"),
+    ]
+    .iter()
+    .fold(query.to_string(), |q, (from, to)| q.replace(from, to))
 }
 
 /// The pattern of the Objective-C query that needs a predicate of Neovim.
@@ -329,6 +365,22 @@ const GRAPHQL_QUERY: &str = r#"
 [(null_value) (enum_value)] @constant
 (comment) @comment
 ["(" ")" "[" "]" "{" "}"] @punctuation.bracket
+"#;
+
+/// The nodes and words that HLSL adds to C++. The grammar parses a
+/// `cbuffer` only inside a function: at the top of a file it reads the word
+/// as a type name.
+const HLSL_QUERY: &str = r#"
+((type_identifier) @keyword (#any-of? @keyword "cbuffer" "tbuffer"))
+[
+  "cbuffer" "discard" "in" "out" "inout" "uniform" "groupshared" "shared"
+  "row_major" "column_major" "nointerpolation" "noperspective" "linear"
+  "centroid" "sample" "globallycoherent" "snorm" "unorm" "point" "line"
+  "lineadj" "triangle" "triangleadj"
+] @keyword
+(qualifiers) @keyword
+(cbuffer_specifier name: (_) @type)
+(semantics (identifier) @attribute)
 "#;
 
 /// Patch files: added lines green, removed lines red.
@@ -729,6 +781,11 @@ mod tests {
             ("a.xml", "<a b=\"c\"><!-- c --></a>"),
             ("a.ini", "[s]\nk = v\n; c"),
             ("Dockerfile", "FROM rust:1 AS build\nRUN echo \"s\" # c"),
+            (
+                "blur.frag",
+                "void main() { gl_FragColor = vec4(1.0); } // c",
+            ),
+            ("lit.hlsl", "float4 main() : SV_Target { return 1; } // c"),
         ];
         for (path, text) in samples {
             let lang = language_for(path).unwrap();
@@ -841,13 +898,16 @@ mod tests {
         let text = "#import <Foundation/Foundation.h>\n\
                     @interface Point : NSObject\n\
                     @property int x;\n\
+                    - (void)draw;\n\
                     @end\n\
                     int f(int v) { return v + MAX; } // c\n";
         assert_roles(
             "objc",
             text,
             &[
+                ("#import", "keyword"),
                 ("@interface", "keyword"),
+                ("draw", "function"),
                 ("int f", "type"),
                 ("f(", "function"),
                 ("return", "keyword"),
@@ -888,6 +948,43 @@ mod tests {
                 ("AS", "keyword"),
                 ("RUN", "keyword"),
                 ("# c", "comment"),
+            ],
+        );
+    }
+
+    #[test]
+    fn glsl_and_hlsl_color_by_role() {
+        assert_roles(
+            "glsl",
+            "#version 450\n\
+             uniform vec4 tint;\n\
+             const int COUNT = 4;\n\
+             void main() { gl_FragColor = texture(tex, uv) * tint; } // c\n",
+            &[
+                ("#version", "keyword"),
+                ("uniform", "keyword"),
+                ("vec4", "type"),
+                ("COUNT", "constant"),
+                ("main", "function"),
+                ("texture", "function"),
+                ("// c", "comment"),
+            ],
+        );
+        assert_roles(
+            "hlsl",
+            "cbuffer Lights : register(b0) { float4 color; };\n\
+             float4 main(in float2 uv : TEXCOORD0) : SV_Target {\n\
+             \treturn color * MAX_GAIN; // c\n}\n",
+            &[
+                ("cbuffer", "keyword"),
+                ("float4", "type"),
+                ("main", "function"),
+                ("in ", "keyword"),
+                ("TEXCOORD0", "attribute"),
+                ("SV_Target", "attribute"),
+                ("return", "keyword"),
+                ("MAX_GAIN", "constant"),
+                ("// c", "comment"),
             ],
         );
     }
@@ -1009,6 +1106,9 @@ mod tests {
         assert_eq!(language_for("Dockerfile"), Some("dockerfile"));
         assert_eq!(language_for("Dockerfile.dev"), Some("dockerfile"));
         assert_eq!(language_for("api.dockerfile"), Some("dockerfile"));
+        assert_eq!(language_for("shaders/blur.frag"), Some("glsl"));
+        assert_eq!(language_for("Shaders/Lit.hlsl"), Some("hlsl"));
+        assert_eq!(language_for("Shaders/Common.cginc"), Some("hlsl"));
         assert_eq!(language_for("LICENSE"), None);
     }
 }
