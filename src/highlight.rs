@@ -83,6 +83,7 @@ pub fn language_for(path: &str) -> Option<&'static str> {
         "cmakelists.txt" => return Some("cmake"),
         "cargo.lock" => return Some("toml"),
         ".bashrc" | ".zshrc" | ".profile" => return Some("bash"),
+        "export_presets.cfg" | "override.cfg" => return Some("godot_resource"),
         _ => {}
     }
     let ext = lower.rsplit_once('.')?.1;
@@ -121,13 +122,17 @@ pub fn language_for(path: &str) -> Option<&'static str> {
         "ejs" => "ejs",
         "cmake" => "cmake",
         "mk" => "make",
+        "gd" => "gdscript",
+        "tscn" | "escn" | "tres" | "godot" | "import" => "godot_resource",
+        "gdshader" | "gdshaderinc" => "gdshader",
         _ => return None,
     })
 }
 
 /// Repair the grammars of the kit whose highlight queries are missing,
 /// incomplete or do not compile: their files had no colors, or only a few.
-/// Call it before the first highlight. Later calls do nothing.
+/// Also add the grammars that the kit does not have. Call it before the
+/// first highlight. Later calls do nothing.
 pub fn register_languages() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
@@ -201,7 +206,32 @@ fn repaired_languages(registry: &LanguageRegistry) -> Vec<GrammarConfig> {
             out.push(own(name, language, query));
         }
     }
+    // The kit has no grammar for the Godot files. Only the shader grammar
+    // comes with a query.
+    out.push(own(
+        "gdscript",
+        tree_sitter_gdscript::LANGUAGE.into(),
+        GDSCRIPT_QUERY,
+    ));
+    out.push(own(
+        "godot_resource",
+        tree_sitter_godot_resource::LANGUAGE.into(),
+        GODOT_RESOURCE_QUERY,
+    ));
+    out.push(own(
+        "gdshader",
+        tree_sitter_gdshader::LANGUAGE.into(),
+        &gdshader_query(),
+    ));
     out
+}
+
+/// The query of the shader grammar, without its pattern that captures each
+/// identifier as a variable. That pattern comes first, so it took the
+/// identifiers from the later patterns: built-ins such as `COLOR` and `UV`
+/// had no color.
+fn gdshader_query() -> String {
+    tree_sitter_gdshader::HIGHLIGHTS_QUERY.replace("\n(identifier) @variable\n", "\n")
 }
 
 const PROTO_QUERY: &str = r#"
@@ -238,6 +268,64 @@ const GRAPHQL_QUERY: &str = r#"
 [(int_value) (float_value)] @number
 (boolean_value) @boolean
 [(null_value) (enum_value)] @constant
+(comment) @comment
+["(" ")" "[" "]" "{" "}"] @punctuation.bracket
+"#;
+
+/// GDScript of Godot 3 and 4. When two patterns capture the same node, the
+/// kit keeps the capture of the match that tree-sitter returns first. That
+/// is not always the earlier pattern: a pattern on a call or an attribute
+/// can win over an earlier pattern on its identifier. So the roles by case,
+/// such as `Vector2(1, 2)` and `Vector2.ZERO`, also have a pattern on the
+/// parent node, before its general pattern.
+const GDSCRIPT_QUERY: &str = r#"
+((identifier) @variable.special (#any-of? @variable.special "self" "super"))
+((identifier) @constant (#match? @constant "^[A-Z][A-Z0-9_]*$"))
+((identifier) @type (#match? @type "^[A-Z]"))
+(function_definition (name) @function)
+(constructor_definition "_init" @function)
+(signal_statement (name) @function)
+((call (identifier) @type) (#match? @type "^[A-Z]"))
+(call (identifier) @function)
+(attribute_call (identifier) @function)
+(base_call (identifier) @function)
+(class_definition (name) @type)
+(class_name_statement (name) @type)
+(enum_definition (name) @type)
+(type) @type
+(const_statement (name) @constant)
+(enumerator left: (identifier) @constant)
+((attribute (_) . (identifier) @constant) (#match? @constant "^[A-Z][A-Z0-9_]*$"))
+(attribute (_) . (identifier) @property)
+(annotation "@" @attribute (identifier) @attribute)
+[
+  "if" "elif" "else" "for" "while" "match" "when" "break" "continue" "pass"
+  "return" "func" "class" "class_name" "extends" "var" "const" "enum"
+  "signal" "export" "onready" "setget" "set" "get" "await" "and" "or" "not"
+  "in" "is" "as"
+] @keyword
+[(static_keyword) (remote_keyword) (breakpoint_statement)] @keyword
+(string) @string
+[(string_name) (node_path) (get_node)] @string.special.symbol
+(escape_sequence) @string.escape
+[(integer) (float)] @number
+[(true) (false)] @boolean
+(null) @constant
+[(comment) (region_start) (region_end)] @comment
+"->" @operator
+["(" ")" "[" "]" "{" "}"] @punctuation.bracket
+"#;
+
+/// The text format of Godot scenes, resources and project settings.
+const GODOT_RESOURCE_QUERY: &str = r#"
+(section . (identifier) @type)
+(attribute . (identifier) @attribute)
+(property (path) @property)
+(constructor (identifier) @function)
+(string) @string
+[(integer) (float)] @number
+[(true) (false)] @boolean
+(null) @constant
 (comment) @comment
 ["(" ")" "[" "]" "{" "}"] @punctuation.bracket
 "#;
@@ -565,11 +653,106 @@ mod tests {
             ("a.erb", "<div><%= f %></div>"),
             ("a.ejs", "<div><%= f %></div>"),
             ("Makefile", "all: a.o"),
+            ("player.gd", "func f():\n\treturn 1  # c"),
+            ("main.tscn", "[node name=\"A\"]\n; c"),
+            ("water.gdshader", "shader_type spatial; // c"),
         ];
         for (path, text) in samples {
             let lang = language_for(path).unwrap();
             assert!(!colored(lang, text).is_empty(), "{path}: no colors");
         }
+    }
+
+    /// Each word of `roles` has the color of its capture name: the first
+    /// time that the word occurs in `text`.
+    fn assert_roles(lang: &str, text: &str, roles: &[(&str, &str)]) {
+        super::register_languages();
+        let theme = HighlightTheme::default_dark();
+        let spans = super::highlight(lang, text, &theme);
+        for (word, name) in roles {
+            let at = text.find(word).unwrap();
+            let style = spans
+                .iter()
+                .find(|(r, _)| r.contains(&at))
+                .map(|(_, style)| *style)
+                .unwrap_or_default();
+            let want = theme.style(name).unwrap();
+            assert_eq!(style, want, "{lang}: {word} is not {name}");
+        }
+    }
+
+    #[test]
+    fn gdscript_colors_by_role() {
+        let text = "class_name Player\n\
+                    @export var speed: float = MAX_SPEED\n\
+                    func _ready() -> void:\n\
+                    \tself.position = Vector2(1, 2)\n\
+                    \tvelocity = Vector2.ZERO\n\
+                    \tprint($Sprite, &\"hit\", \"s\")  # c\n";
+        assert_roles(
+            "gdscript",
+            text,
+            &[
+                ("class_name", "keyword"),
+                ("Player", "type"),
+                ("export", "attribute"),
+                ("float", "type"),
+                ("MAX_SPEED", "constant"),
+                ("func", "keyword"),
+                ("_ready", "function"),
+                ("self", "variable.special"),
+                ("position", "property"),
+                ("Vector2", "type"),
+                ("ZERO", "constant"),
+                ("print", "function"),
+                ("$Sprite", "string.special.symbol"),
+                ("&\"hit\"", "string.special.symbol"),
+                ("\"s\"", "string"),
+                ("# c", "comment"),
+            ],
+        );
+    }
+
+    #[test]
+    fn godot_resource_colors_by_role() {
+        let text = "[node name=\"Player\" parent=\".\"]\n\
+                    position = Vector2(10, 20)\n\
+                    visible = false\n\
+                    ; c\n";
+        assert_roles(
+            "godot_resource",
+            text,
+            &[
+                ("node", "type"),
+                ("name", "attribute"),
+                ("\"Player\"", "string"),
+                ("position", "property"),
+                ("Vector2", "function"),
+                ("10", "number"),
+                ("false", "boolean"),
+                ("; c", "comment"),
+            ],
+        );
+    }
+
+    #[test]
+    fn gdshader_colors_built_ins() {
+        let text = "shader_type canvas_item;\n\
+                    void fragment() {\n\
+                    \tCOLOR = texture(TEXTURE, UV);\n\
+                    }\n";
+        assert_roles(
+            "gdshader",
+            text,
+            &[
+                ("shader_type", "keyword"),
+                ("void", "type"),
+                ("fragment", "function"),
+                ("COLOR", "constant"),
+                ("texture", "function"),
+                ("UV", "constant"),
+            ],
+        );
     }
 
     #[test]
@@ -653,6 +836,11 @@ mod tests {
         assert_eq!(language_for("src/app/mod.rs"), Some("rust"));
         assert_eq!(language_for("web/App.tsx"), Some("tsx"));
         assert_eq!(language_for("Makefile"), Some("make"));
+        assert_eq!(language_for("scripts/player.gd"), Some("gdscript"));
+        assert_eq!(language_for("scenes/main.tscn"), Some("godot_resource"));
+        assert_eq!(language_for("project.godot"), Some("godot_resource"));
+        assert_eq!(language_for("export_presets.cfg"), Some("godot_resource"));
+        assert_eq!(language_for("water.gdshader"), Some("gdshader"));
         assert_eq!(language_for("LICENSE"), None);
     }
 }

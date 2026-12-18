@@ -6,6 +6,10 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Syntax colors for Godot files: GDScript (.gd), scenes and resources (.tscn, .tres), shaders
+
 ## [0.6.0] - 2026-12-15
 
 ### Added
