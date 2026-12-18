@@ -90,7 +90,11 @@ pub fn language_for(path: &str) -> Option<&'static str> {
         // Starlark, a dialect of Python.
         "tiltfile" => return Some("python"),
         "export_presets.cfg" | "override.cfg" => return Some("godot_resource"),
+        "dockerfile" | "containerfile" => return Some("dockerfile"),
         _ => {}
+    }
+    if lower.starts_with("dockerfile.") || lower.starts_with("containerfile.") {
+        return Some("dockerfile");
     }
     let ext = lower.rsplit_once('.')?.1;
     Some(match ext {
@@ -108,6 +112,7 @@ pub fn language_for(path: &str) -> Option<&'static str> {
         "kt" | "kts" => "kotlin",
         "swift" => "swift",
         "c" | "h" => "c",
+        "m" | "mm" => "objc",
         "cc" | "cpp" | "cxx" | "hpp" | "hh" | "hxx" => "cpp",
         "cs" => "csharp",
         "css" | "scss" => "css",
@@ -131,6 +136,11 @@ pub fn language_for(path: &str) -> Option<&'static str> {
         "cmake" => "cmake",
         "mk" => "make",
         "diff" | "patch" => "diff",
+        "xml" | "plist" | "entitlements" | "xcscheme" | "xcworkspacedata" | "storyboard"
+        | "xib" | "csproj" | "fsproj" | "vbproj" | "props" | "targets" | "nuspec" | "xaml"
+        | "resx" | "xsd" | "xsl" | "xslt" | "svg" => "xml",
+        "ini" | "cfg" | "editorconfig" | "gitconfig" | "gitmodules" | "desktop" => "ini",
+        "dockerfile" | "containerfile" => "dockerfile",
         "gd" => "gdscript",
         "tscn" | "escn" | "tres" | "godot" | "import" | "gdextension" | "gdnlib" | "gdns" => {
             "godot_resource"
@@ -237,18 +247,51 @@ fn repaired_languages(registry: &LanguageRegistry) -> Vec<GrammarConfig> {
     out.push(own(
         "gdshader",
         tree_sitter_gdshader::LANGUAGE.into(),
-        &gdshader_query(),
+        &without_variables(tree_sitter_gdshader::HIGHLIGHTS_QUERY),
+    ));
+    // The kit has no grammar for these. The Objective-C query adds to the
+    // C query. Its pattern with `#has-ancestor?` would color each identifier
+    // as a property: tree-sitter does not know that predicate of Neovim and
+    // ignores it.
+    let objc = tree_sitter_objc::HIGHLIGHTS_QUERY.replace(OBJC_EDITOR_PATTERN, "");
+    out.push(own(
+        "objc",
+        tree_sitter_objc::LANGUAGE.into(),
+        &without_variables(&format!("{objc}{}", tree_sitter_c::HIGHLIGHT_QUERY)),
+    ));
+    out.push(own(
+        "xml",
+        tree_sitter_xml::LANGUAGE_XML.into(),
+        tree_sitter_xml::XML_HIGHLIGHT_QUERY,
+    ));
+    out.push(own(
+        "ini",
+        tree_sitter_ini::LANGUAGE.into(),
+        tree_sitter_ini::HIGHLIGHTS_QUERY,
+    ));
+    out.push(own(
+        "dockerfile",
+        tree_sitter_containerfile::LANGUAGE.into(),
+        tree_sitter_containerfile::HIGHLIGHTS_QUERY,
     ));
     out
 }
 
-/// The query of the shader grammar, without its pattern that captures each
-/// identifier as a variable. That pattern comes first, so it took the
-/// identifiers from the later patterns: built-ins such as `COLOR` and `UV`
-/// had no color.
-fn gdshader_query() -> String {
-    tree_sitter_gdshader::HIGHLIGHTS_QUERY.replace("\n(identifier) @variable\n", "\n")
+/// `query` without its pattern that captures each identifier as a
+/// variable. Gibbon gives variables no color, and the pattern comes before
+/// the others: it took the identifiers from the later patterns. For
+/// example, the built-ins `COLOR` and `UV` of a Godot shader had no color.
+fn without_variables(query: &str) -> String {
+    query
+        .lines()
+        .filter(|line| line.trim() != "(identifier) @variable")
+        .collect::<Vec<_>>()
+        .join("\n")
 }
+
+/// The pattern of the Objective-C query that needs a predicate of Neovim.
+const OBJC_EDITOR_PATTERN: &str =
+    "((identifier) @property\n  (#has-ancestor? @property struct_declaration))";
 
 const PROTO_QUERY: &str = r#"
 [
@@ -682,6 +725,10 @@ mod tests {
             ("main.tscn", "[node name=\"A\"]\n; c"),
             ("water.gdshader", "shader_type spatial; // c"),
             ("fix.patch", "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n"),
+            ("main.m", "@interface A : NSObject\n@end // c"),
+            ("a.xml", "<a b=\"c\"><!-- c --></a>"),
+            ("a.ini", "[s]\nk = v\n; c"),
+            ("Dockerfile", "FROM rust:1 AS build\nRUN echo \"s\" # c"),
         ];
         for (path, text) in samples {
             let lang = language_for(path).unwrap();
@@ -692,19 +739,27 @@ mod tests {
     /// Each word of `roles` has the color of its capture name: the first
     /// time that the word occurs in `text`.
     fn assert_roles(lang: &str, text: &str, roles: &[(&str, &str)]) {
+        let theme = HighlightTheme::default_dark();
+        for (word, name) in roles {
+            let want = theme.style(name).unwrap();
+            assert_eq!(
+                style_at(lang, text, word),
+                want,
+                "{lang}: {word} is not {name}"
+            );
+        }
+    }
+
+    /// The style of the first time that `word` occurs in `text`.
+    fn style_at(lang: &str, text: &str, word: &str) -> HighlightStyle {
         super::register_languages();
         let theme = HighlightTheme::default_dark();
-        let spans = super::highlight(lang, text, &theme);
-        for (word, name) in roles {
-            let at = text.find(word).unwrap();
-            let style = spans
-                .iter()
-                .find(|(r, _)| r.contains(&at))
-                .map(|(_, style)| *style)
-                .unwrap_or_default();
-            let want = theme.style(name).unwrap();
-            assert_eq!(style, want, "{lang}: {word} is not {name}");
-        }
+        let at = text.find(word).unwrap();
+        super::highlight(lang, text, &theme)
+            .into_iter()
+            .find(|(r, _)| r.contains(&at))
+            .map(|(_, style)| style)
+            .unwrap_or_default()
     }
 
     #[test]
@@ -777,6 +832,62 @@ mod tests {
                 ("COLOR", "constant"),
                 ("texture", "function"),
                 ("UV", "constant"),
+            ],
+        );
+    }
+
+    #[test]
+    fn objc_colors_by_role_and_leaves_variables_plain() {
+        let text = "#import <Foundation/Foundation.h>\n\
+                    @interface Point : NSObject\n\
+                    @property int x;\n\
+                    @end\n\
+                    int f(int v) { return v + MAX; } // c\n";
+        assert_roles(
+            "objc",
+            text,
+            &[
+                ("@interface", "keyword"),
+                ("int f", "type"),
+                ("f(", "function"),
+                ("return", "keyword"),
+                ("MAX", "constant"),
+                ("// c", "comment"),
+            ],
+        );
+        // The pattern with `#has-ancestor?` colored each identifier.
+        assert!(tree_sitter_objc::HIGHLIGHTS_QUERY.contains(super::OBJC_EDITOR_PATTERN));
+        assert_eq!(style_at("objc", text, "v)"), HighlightStyle::default());
+    }
+
+    #[test]
+    fn xml_ini_and_dockerfile_color_by_role() {
+        assert_roles(
+            "xml",
+            "<plist version=\"1.0\"><key>A</key></plist>",
+            &[
+                ("plist", "tag"),
+                ("version", "property"),
+                ("\"1.0\"", "string"),
+            ],
+        );
+        assert_roles(
+            "ini",
+            "[core]\nautocrlf = false\n; c\n",
+            &[
+                ("core", "type"),
+                ("autocrlf", "property"),
+                ("; c", "comment"),
+            ],
+        );
+        assert_roles(
+            "dockerfile",
+            "FROM rust:1 AS build\nRUN echo \"s\"\n# c\n",
+            &[
+                ("FROM", "keyword"),
+                ("AS", "keyword"),
+                ("RUN", "keyword"),
+                ("# c", "comment"),
             ],
         );
     }
@@ -892,6 +1003,12 @@ mod tests {
         assert_eq!(language_for(".bash_profile"), Some("bash"));
         assert_eq!(language_for("tools/defs.bzl"), Some("python"));
         assert_eq!(language_for("BUILD.bazel"), Some("python"));
+        assert_eq!(language_for("Sources/App.m"), Some("objc"));
+        assert_eq!(language_for("Info.plist"), Some("xml"));
+        assert_eq!(language_for(".editorconfig"), Some("ini"));
+        assert_eq!(language_for("Dockerfile"), Some("dockerfile"));
+        assert_eq!(language_for("Dockerfile.dev"), Some("dockerfile"));
+        assert_eq!(language_for("api.dockerfile"), Some("dockerfile"));
         assert_eq!(language_for("LICENSE"), None);
     }
 }
