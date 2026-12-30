@@ -23,6 +23,9 @@ use crate::git::{self, DiffLine, FileDiff, LineKind, Repo};
 /// Larger files get their colors from the lines of their hunks only.
 pub const MAX_FILE_BYTES: u64 = 2_000_000;
 
+/// Lines of one step of `highlight`.
+const STEP_LINES: usize = 32;
+
 pub type Spans = Vec<(Range<usize>, HighlightStyle)>;
 /// Changed byte ranges of the old line and of the new line.
 pub type WordRanges = (Vec<Range<usize>>, Vec<Range<usize>>);
@@ -193,6 +196,22 @@ fn repaired_languages(registry: &LanguageRegistry) -> Vec<GrammarConfig> {
             .into(),
             ..ts
         });
+    }
+    // The kit parses the inline text of all Markdown paragraphs, and all
+    // between them, as one tree. That takes half a second for 500 KB, the
+    // text past a limit gets no colors, and a `_` can pair with one of
+    // another paragraph. Give each paragraph and table row its own tree:
+    // then the kit parses most of them only when their lines are shown.
+    if let Some(mut md) = registry.language("markdown") {
+        md.injections = md
+            .injections
+            .replace("(#set! injection.combined)", "")
+            .replace(
+                "((inline) @",
+                "([(inline) (pipe_table_header) (pipe_table_row)] @",
+            )
+            .into();
+        out.push(md);
     }
     // The C++ query only adds to the C query.
     if let Some(mut cpp) = registry.language("cpp") {
@@ -455,8 +474,13 @@ fn syntax(file: &FileDiff, theme: &HighlightTheme, texts: &Texts) -> Vec<Spans> 
     let Some(lang) = language_for(&file.path) else {
         return vec![Vec::new(); n];
     };
-    let mut old = side_spans(file, Side::Old, texts.0.as_deref(), lang, theme);
-    let mut new = side_spans(file, Side::New, texts.1.as_deref(), lang, theme);
+    // Each side needs a parse of its whole file: do both at the same time.
+    let (mut old, mut new) = std::thread::scope(|scope| {
+        let old = scope.spawn(|| side_spans(file, Side::Old, texts.0.as_deref(), lang, theme));
+        let new = side_spans(file, Side::New, texts.1.as_deref(), lang, theme);
+        let old = old.join().unwrap_or_else(|_| vec![None; file.lines.len()]);
+        (old, new)
+    });
     (0..n)
         .map(|i| new[i].take().or_else(|| old[i].take()).unwrap_or_default())
         .collect()
@@ -524,7 +548,7 @@ fn file_spans(
         };
         found.push(range);
     }
-    let styles = highlight(lang, text, theme);
+    let styles = highlight(lang, text, theme, found.iter().flatten());
     Some(
         found
             .into_iter()
@@ -561,7 +585,7 @@ fn hunk_spans(
             text.push('\n');
         }
     }
-    let styles = highlight(lang, &text, theme);
+    let styles = highlight(lang, &text, theme, at.iter().flatten());
     at.into_iter()
         .map(|range| range.map(|r| slice(&styles, r)))
         .collect()
@@ -575,13 +599,57 @@ fn push_line(buf: &mut String, line: &str) -> Range<usize> {
     start..end
 }
 
-fn highlight(lang: &str, text: &str, theme: &HighlightTheme) -> Spans {
-    if text.is_empty() {
+/// The spans of the lines `shown` of `text`, which go from top to bottom.
+/// All of `text` counts for the parser, but only these lines get spans.
+fn highlight<'a>(
+    lang: &str,
+    text: &str,
+    theme: &HighlightTheme,
+    shown: impl Iterator<Item = &'a Range<usize>>,
+) -> Spans {
+    let steps = steps(shown);
+    if steps.is_empty() {
         return vec![];
     }
     let mut h = SyntaxHighlighter::new(lang);
     h.update(None, &Rope::from(text), None);
-    h.styles(&(0..text.len()), theme)
+    steps
+        .iter()
+        .flat_map(|step| step_spans(&h, step, theme))
+        .collect()
+}
+
+/// The spans of `step`. One call of the kit parses only a part of the
+/// Markdown paragraphs in it, so ask until no more spans come.
+fn step_spans(h: &SyntaxHighlighter, step: &Range<usize>, theme: &HighlightTheme) -> Spans {
+    let mut spans = h.styles(step, theme);
+    loop {
+        let more = h.styles(step, theme);
+        if more.len() == spans.len() {
+            return more;
+        }
+        spans = more;
+    }
+}
+
+/// Join lines that follow each other, up to `STEP_LINES`.
+fn steps<'a>(lines: impl Iterator<Item = &'a Range<usize>>) -> Vec<Range<usize>> {
+    let mut out: Vec<Range<usize>> = Vec::new();
+    let mut n = 0;
+    for line in lines {
+        match out.last_mut() {
+            // The end of a line has one or two bytes.
+            Some(step) if n < STEP_LINES && line.start <= step.end + 2 => {
+                step.end = line.end;
+                n += 1;
+            }
+            _ => {
+                out.push(line.clone());
+                n = 1;
+            }
+        }
+    }
+    out
 }
 
 /// The spans inside `at`, relative to its start. `styles` is sorted and
@@ -709,7 +777,7 @@ mod tests {
     fn colored(lang: &str, text: &str) -> Vec<String> {
         super::register_languages();
         let theme = HighlightTheme::default_dark();
-        super::highlight(lang, text, &theme)
+        super::highlight(lang, text, &theme, std::iter::once(&(0..text.len())))
             .into_iter()
             .filter(|(_, style)| *style != HighlightStyle::default())
             .map(|(r, _)| text[r].to_string())
@@ -812,7 +880,7 @@ mod tests {
         super::register_languages();
         let theme = HighlightTheme::default_dark();
         let at = text.find(word).unwrap();
-        super::highlight(lang, text, &theme)
+        super::highlight(lang, text, &theme, std::iter::once(&(0..text.len())))
             .into_iter()
             .find(|(r, _)| r.contains(&at))
             .map(|(_, style)| style)
@@ -987,6 +1055,62 @@ mod tests {
                 ("// c", "comment"),
             ],
         );
+    }
+
+    #[test]
+    fn markdown_colors_the_code_in_table_rows() {
+        let text = "| Name | `head` |\n|---|---|\n| one | `cell` |\n";
+        let all = colored("markdown", text);
+        for code in ["`head`", "`cell`"] {
+            assert!(all.iter().any(|t| t == code), "{code}: {all:?}");
+        }
+    }
+
+    #[test]
+    fn markdown_delimiters_do_not_pair_with_another_paragraph() {
+        let all = colored("markdown", "one _a\n\ntwo b_\n");
+        assert_eq!(all, Vec::<String>::new());
+    }
+
+    #[test]
+    fn markdown_colors_the_end_of_a_long_file() {
+        let text: String = (0..3000).map(|i| format!("word `code{i}`\n\n")).collect();
+        let all = colored("markdown", &text);
+        for code in ["`code0`", "`code600`", "`code2999`"] {
+            assert!(all.iter().any(|t| t == code), "{code} has no color");
+        }
+    }
+
+    #[test]
+    fn the_shown_lines_alone_get_the_colors_of_the_whole_text() {
+        super::register_languages();
+        let theme = HighlightTheme::default_dark();
+        let text = "```rust\nfn a() {}\nlet b = 1;\n```\n\n**bold** and `code`\n";
+        let mut lines = Vec::new();
+        let mut at = 0;
+        for line in text.lines() {
+            lines.push(at..at + line.len());
+            at += line.len() + 1;
+        }
+        let of = |shown: &[std::ops::Range<usize>]| {
+            super::highlight("markdown", text, &theme, shown.iter())
+        };
+        let all = of(&lines);
+        for ix in [2, 5] {
+            let (one, line) = (of(&lines[ix..=ix]), lines[ix].clone());
+            let alone = super::slice(&one, line.clone());
+            assert!(!alone.is_empty(), "line {ix} has no colors");
+            assert_eq!(alone, super::slice(&all, line));
+        }
+    }
+
+    #[test]
+    fn steps_join_lines_that_follow_each_other() {
+        // Two lines with "\r\n" between them, a gap, then one more line.
+        let steps = super::steps([0..3, 5..8, 20..25].iter());
+        assert_eq!(steps, [0..8, 20..25]);
+        let many: Vec<_> = (0..40).map(|i| i * 10..i * 10 + 9).collect();
+        assert_eq!(super::steps(many.iter()), [0..319, 320..399]);
     }
 
     #[test]

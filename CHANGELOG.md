@@ -9,6 +9,8 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - History and Changes show a diff without a wait for the syntax colors of a large file
+- Large Markdown files get their colors faster, and the end of a long file has colors too
+- An underscore in Markdown no longer colors the text up to one in another paragraph
 - A quick step to another commit and back no longer shows the files of the other commit
 
 ## [0.7.0] - 2026-12-18
