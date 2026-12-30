@@ -18,6 +18,7 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The pull requests stay in the sidebar when GitHub does not answer
 - A stash never shows the files of the stash before it, and it keeps its file when it reloads
 - History keeps its place and its selected commits when it reloads, for example after a fetch
+- A click on another file no longer shows its diff without syntax colors for a moment
 
 ### Changed
 

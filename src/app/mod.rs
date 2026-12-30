@@ -51,6 +51,7 @@ type IconName = gpui_kit::assets::IconName;
 
 /// A diff waits this long for its syntax colors, so most diffs show with
 /// their colors at once. After that the diff shows, and the colors follow.
+/// While a diff waits, the one before it stays.
 const COLORS_WAIT: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// A log that takes longer than this shows its first commits before the
@@ -73,16 +74,51 @@ struct FileStyles {
     /// The commit or stash that the styles are for.
     sha: String,
     by_file: HashMap<usize, Rc<DiffStyles>>,
-    /// The file that a task highlights now. Dropping the task stops the
-    /// work if it has not started yet.
+    /// The file whose diff shows: the selected one, or the one before it
+    /// while the selected one waits for its colors.
+    visible: usize,
+    /// The file that a task highlights now, always the selected one.
+    /// Dropping the task stops the work if it has not started yet.
     task: Option<(usize, Task<()>)>,
 }
 
 impl FileStyles {
-    fn new(sha: String) -> Self {
+    fn new(sha: String, visible: usize) -> Self {
         FileStyles {
             sha,
+            visible,
             ..Self::default()
+        }
+    }
+
+    /// File `ix` of `sha` is the selected one now. Its diff shows at once
+    /// when it has its colors or does not `wait` for them. Returns whether
+    /// a task must compute them.
+    fn select(&mut self, sha: &str, ix: usize, wait: bool) -> bool {
+        if self.sha != sha {
+            *self = FileStyles::new(sha.to_string(), ix);
+        }
+        let colored = self.by_file.contains_key(&ix);
+        if colored || !wait {
+            self.visible = ix;
+        }
+        // The task of another file would show that file at its end.
+        self.task.take_if(|(i, _)| *i != ix);
+        !colored && self.task.is_none()
+    }
+
+    /// The colors of file `ix`, the selected one, are there: show it.
+    fn add(&mut self, ix: usize, styles: DiffStyles) {
+        self.by_file.insert(ix, Rc::new(styles));
+        self.visible = ix;
+    }
+
+    /// The file of `sha` whose diff shows while `selected` is selected.
+    fn visible(&self, sha: &str, selected: usize) -> usize {
+        if self.sha == sha {
+            self.visible
+        } else {
+            selected
         }
     }
 
@@ -1646,11 +1682,11 @@ impl GitApp {
             Shown::Commit | Shown::Stash => None,
         };
         let theme = cx.theme().highlight_theme.clone();
-        let styles = self.file_styles(of);
-        if styles.sha != detail.sha {
-            *styles = FileStyles::new(detail.sha.clone());
-        }
-        if styles.by_file.contains_key(&ix) || styles.task.as_ref().is_some_and(|(i, _)| *i == ix) {
+        // Pictures, rendered documents and blames do not use these colors.
+        let wait = image::picture(file, cx).is_none()
+            && !markdown::rendered(file, cx)
+            && !(self.blame_on && blame::blameable(file));
+        if !self.file_styles(of).select(&detail.sha, ix, wait) {
             return;
         }
         let executor = cx.background_executor();
@@ -1669,17 +1705,16 @@ impl GitApp {
         cx: &mut Context<Self>,
     ) {
         let styles = self.file_styles(of);
-        *styles = FileStyles::new(sha);
+        *styles = FileStyles::new(sha, ix);
         match colors {
-            Some(Ok(s)) => {
-                styles.by_file.insert(ix, Rc::new(s));
-            }
+            Some(Ok(s)) => styles.add(ix, s),
             Some(Err(task)) => self.colors_follow(of, ix, task, cx),
             None => {}
         }
     }
 
-    /// Show the colors of file `ix` when `colors` has them.
+    /// Show file `ix` when `colors` has its colors. After `COLORS_WAIT` it
+    /// shows without them, and they follow.
     fn colors_follow(
         &mut self,
         of: Shown,
@@ -1689,11 +1724,24 @@ impl GitApp {
     ) {
         let sha = self.file_styles(of).sha.clone();
         let task = cx.spawn(async move |this, cx| {
-            let computed = colors.await;
+            let limit = cx.background_executor().timer(COLORS_WAIT);
+            let computed = match within(colors, limit).await {
+                Ok(computed) => computed,
+                Err(colors) => {
+                    let _ = this.update(cx, |this, cx| {
+                        let styles = this.file_styles(of);
+                        if styles.sha == sha && styles.visible != ix {
+                            styles.visible = ix;
+                            cx.notify();
+                        }
+                    });
+                    colors.await
+                }
+            };
             let _ = this.update(cx, |this, cx| {
                 let styles = this.file_styles(of);
                 if styles.sha == sha {
-                    styles.by_file.insert(ix, Rc::new(computed));
+                    styles.add(ix, computed);
                     cx.notify();
                 }
             });
@@ -3107,7 +3155,7 @@ fn fmt_full_time(ts: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::within;
+    use super::{DiffStyles, FileStyles, Task, within};
     use futures::channel::oneshot;
     use futures::executor::block_on;
     use std::future::{pending, ready};
@@ -3125,5 +3173,52 @@ mod tests {
         };
         done.send(2).unwrap();
         assert_eq!(block_on(work), Ok(2));
+    }
+
+    #[test]
+    fn a_file_shows_when_it_has_its_colors() {
+        let mut styles = FileStyles::default();
+        // The first file of a commit has no file before it.
+        assert!(styles.select("a", 0, true));
+        assert_eq!(styles.visible("a", 0), 0);
+        styles.add(0, DiffStyles::default());
+
+        assert!(styles.select("a", 1, true));
+        assert_eq!(styles.visible("a", 1), 0);
+        styles.add(1, DiffStyles::default());
+        assert_eq!(styles.visible("a", 1), 1);
+
+        // Its colors are there already.
+        assert!(!styles.select("a", 0, true));
+        assert_eq!(styles.visible("a", 0), 0);
+    }
+
+    #[test]
+    fn a_picture_shows_without_a_wait() {
+        let mut styles = FileStyles::new("a".into(), 0);
+        assert!(styles.select("a", 1, false));
+        assert_eq!(styles.visible("a", 1), 1);
+    }
+
+    #[test]
+    fn a_new_selection_stops_the_task_of_another_file() {
+        let mut styles = FileStyles::new("a".into(), 0);
+        styles.add(0, DiffStyles::default());
+        assert!(styles.select("a", 1, true));
+        styles.task = Some((1, Task::ready(())));
+        // The same file again: its task goes on.
+        assert!(!styles.select("a", 1, true));
+        assert!(styles.task.is_some());
+        // Back to the first file: file 1 must not take its place later.
+        assert!(!styles.select("a", 0, true));
+        assert!(styles.task.is_none());
+    }
+
+    #[test]
+    fn another_commit_shows_its_own_file() {
+        let mut styles = FileStyles::new("a".into(), 3);
+        assert_eq!(styles.visible("b", 1), 1);
+        assert!(styles.select("b", 1, true));
+        assert_eq!(styles.visible("b", 1), 1);
     }
 }

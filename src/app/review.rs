@@ -292,7 +292,6 @@ impl GitApp {
             .map(|f| f.path.clone());
         self.review_epoch += 1;
         let epoch = self.review_epoch;
-        self.review_styles.task = None;
         let shown = self.shown_file_rule("review", cx);
         let theme = cx.theme().highlight_theme.clone();
         let executor = cx.background_executor().clone();
@@ -459,17 +458,14 @@ impl GitApp {
         }
     }
 
-    /// The Viewed check of the shown file, for the diff header.
-    pub(super) fn viewed_check(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let ix = self.review.as_ref()?.file;
-        Some(
-            checkbox("diff-viewed")
-                .label("Viewed")
-                .small()
-                .checked(self.is_viewed(ix))
-                .on_click(cx.listener(move |this, _: &bool, _, cx| this.toggle_viewed(ix, cx)))
-                .into_any_element(),
-        )
+    /// The Viewed check of file `ix`, for the header of its diff.
+    pub(super) fn viewed_check(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
+        checkbox("diff-viewed")
+            .label("Viewed")
+            .small()
+            .checked(self.is_viewed(ix))
+            .on_click(cx.listener(move |this, _: &bool, _, cx| this.toggle_viewed(ix, cx)))
+            .into_any_element()
     }
 
     /// The viewed files to save: those of refs that still exist.

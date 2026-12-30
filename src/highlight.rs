@@ -70,11 +70,16 @@ pub fn texts(repo: &Repo, file: &FileDiff, worktree: Option<&Path>) -> Texts {
         }
         Some(String::from_utf8_lossy(&std::fs::read(path).ok()?).into_owned())
     };
-    let new = new.and_then(|id| match worktree {
-        Some(dir) => disk(dir),
-        None => blob(id),
+    // Each blob takes two runs of Git: read both sides at the same time.
+    let (old, new) = std::thread::scope(|scope| {
+        let old = old.map(|id| scope.spawn(move || blob(id)));
+        let new = new.and_then(|id| match worktree {
+            Some(dir) => disk(dir),
+            None => blob(id),
+        });
+        (old.and_then(|old| old.join().ok().flatten()), new)
     });
-    (old.and_then(blob), new)
+    (old, new)
 }
 
 /// The tree-sitter language for a path, if the kit has its grammar.

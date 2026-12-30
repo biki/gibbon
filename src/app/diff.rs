@@ -488,33 +488,39 @@ impl GitApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let sha = |d: &Option<Rc<CommitDetail>>| d.as_ref().map(|d| d.sha.clone());
+        // The selected file, or the one before it while its colors load.
+        let of = |d: &Option<Rc<CommitDetail>>, styles: &FileStyles, selected| {
+            let Some(d) = d.clone() else {
+                return (None, None);
+            };
+            let ix = styles.visible(&d.sha, selected);
+            let colors = styles.get(&d.sha, ix);
+            let file = (ix < d.files.len()).then_some(DiffFile::Of(d, ix));
+            (file, colors)
+        };
         let (file, styles, ctx, id, source, extra) = match self.view {
-            View::History => (
-                self.detail
-                    .clone()
-                    .filter(|d| self.detail_file < d.files.len())
-                    .map(|d| DiffFile::Of(d, self.detail_file)),
-                self.detail
-                    .as_ref()
-                    .and_then(|d| self.detail_styles.get(&d.sha, self.detail_file)),
-                DiffCtx::Commit,
-                "commit-diff",
-                sha(&self.detail),
-                None,
-            ),
-            View::Stash(_) => (
-                self.stash_detail
-                    .clone()
-                    .filter(|d| self.stash_file < d.files.len())
-                    .map(|d| DiffFile::Of(d, self.stash_file)),
-                self.stash_detail
-                    .as_ref()
-                    .and_then(|d| self.stash_styles.get(&d.sha, self.stash_file)),
-                DiffCtx::Commit,
-                "stash-diff",
-                sha(&self.stash_detail),
-                None,
-            ),
+            View::History => {
+                let (file, styles) = of(&self.detail, &self.detail_styles, self.detail_file);
+                (
+                    file,
+                    styles,
+                    DiffCtx::Commit,
+                    "commit-diff",
+                    sha(&self.detail),
+                    None,
+                )
+            }
+            View::Stash(_) => {
+                let (file, styles) = of(&self.stash_detail, &self.stash_styles, self.stash_file);
+                (
+                    file,
+                    styles,
+                    DiffCtx::Commit,
+                    "stash-diff",
+                    sha(&self.stash_detail),
+                    None,
+                )
+            }
             View::Changes => {
                 let staged = matches!(self.change_sel, Some((_, true)));
                 (
@@ -532,14 +538,12 @@ impl GitApp {
             }
             View::Review => {
                 let ui = self.review.as_ref();
-                let d = ui.and_then(|r| Some((r.diff.clone()?, r.file)));
-                let styles = d
-                    .as_ref()
-                    .and_then(|(d, ix)| self.review_styles.get(&d.sha, *ix));
-                let file = d
-                    .filter(|(d, ix)| *ix < d.files.len())
-                    .map(|(d, ix)| DiffFile::Of(d, ix));
-                let viewed = file.as_ref().and_then(|_| self.viewed_check(cx));
+                let (file, styles) =
+                    ui.map_or((None, None), |r| of(&r.diff, &self.review_styles, r.file));
+                let viewed = match &file {
+                    Some(DiffFile::Of(_, ix)) => Some(self.viewed_check(*ix, cx)),
+                    _ => None,
+                };
                 // Each load of the review is a new diff: the branch is the
                 // source, so a reload keeps the place.
                 let source = ui.map(|r| format!("{}...{}", r.base, r.target));
