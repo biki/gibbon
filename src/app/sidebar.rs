@@ -28,6 +28,8 @@ enum Row {
     Pr(usize),
     /// Index into `worktrees`.
     Worktree(usize),
+    /// The branches and all below them load.
+    Loading,
     /// Opens a short branch section (the number of branches it hides) or
     /// makes an open one short again (None).
     Fold {
@@ -145,6 +147,10 @@ impl GitApp {
     fn sidebar_rows(&self, cx: &App) -> Vec<Row> {
         let needle = self.filter.read(cx).value().to_lowercase();
         let mut rows = vec![Row::Changes, Row::History, Row::All, Row::Activity];
+        if !self.refs_loaded {
+            rows.push(Row::Loading);
+            return rows;
+        }
         if self.has_worktrees() {
             rows.push(Row::Agents);
             let matches: Vec<usize> = (0..self.worktrees.len())
@@ -321,6 +327,7 @@ impl GitApp {
             Row::All => self.show_target(LogTarget::All, cx),
             Row::Activity => self.show_activity(cx),
             Row::Agents => self.show_agents(cx),
+            Row::Loading => {}
             Row::Header { key, .. } => {
                 if !self.collapsed.remove(key) {
                     self.collapsed.insert(key);
@@ -391,6 +398,11 @@ impl GitApp {
         };
         match row {
             &Row::Worktree(wi) => self.render_worktree_row(wi, ix, cx),
+            Row::Loading => h_flex()
+                .h(px(ROW_H))
+                .px_2()
+                .child(loading_dot("loading-refs", cx))
+                .into_any_element(),
             &Row::Fold { key, hidden } => {
                 let (icon, text) = match hidden {
                     Some(n) => (IconName::ChevronDown, format!("Show {n} more")),

@@ -68,6 +68,7 @@ impl GitApp {
                 if epoch != this.moves_epoch {
                     return;
                 }
+                this.moves_loaded = true;
                 match result {
                     Ok((moves, found)) => {
                         this.move_counts.extend(found);
@@ -138,10 +139,14 @@ impl GitApp {
         let muted = t.colors.muted_foreground;
         let n = self.moves.len();
         let rewrites = self.moves.iter().filter(|m| m.rewrites()).count();
-        let mut summary = format!(
-            "{n} move{} of the last 30 days, newest first",
-            history::plural(n)
-        );
+        let mut summary = if self.moves_loaded {
+            format!(
+                "{n} move{} of the last 30 days, newest first",
+                history::plural(n)
+            )
+        } else {
+            "The moves of the last 30 days, newest first".to_string()
+        };
         if rewrites > 0 {
             summary.push_str(&format!(
                 " · {rewrites} move{} dropped commits. Restore undoes the last move of a branch.",
@@ -189,6 +194,9 @@ impl GitApp {
     pub(super) fn render_moves(&mut self, memo: &mut Memo, cx: &mut Context<Self>) -> AnyElement {
         let memo = keep(memo, || self.activity_memo());
         let muted = cx.theme().colors.muted_foreground;
+        if !self.moves_loaded {
+            return loading_note("Loading activity…", cx).into_any_element();
+        }
         if self.moves.is_empty() {
             return v_flex()
                 .size_full()

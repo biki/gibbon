@@ -41,6 +41,7 @@ use hover::{
     Off as _, button, checkbox, hover_fill, icon_label, primary, quiet, quiet_danger, secondary,
 };
 use keys::KeyList;
+use loading::{loading_dot, loading_note};
 use pane::{Memo, Part, keep};
 use text_steps as text;
 
@@ -146,6 +147,7 @@ mod history;
 mod hover;
 mod image;
 mod keys;
+mod loading;
 mod markdown;
 mod palette;
 mod pane;
@@ -270,6 +272,8 @@ pub struct GitApp {
     check_review: Option<String>,
     /// The moves of the branches, newest first (see `activity`).
     moves: Rc<Vec<git::RefMove>>,
+    /// `moves` has loaded once.
+    moves_loaded: bool,
     /// The commits that moves added and dropped, by (old, new): git counts
     /// each move once.
     move_counts: HashMap<(String, String), Option<(u32, u32)>>,
@@ -472,6 +476,7 @@ impl GitApp {
             spawned: HashMap::new(),
             check_review: None,
             moves: Rc::new(vec![]),
+            moves_loaded: false,
             move_counts: HashMap::new(),
             moves_epoch: 0,
             activity_seen: None,
@@ -2272,7 +2277,7 @@ impl GitApp {
             .map(|r| crate::clone::tilde(&r.root))
             .unwrap_or_default();
         let n = self.commits.len();
-        let commits = if self.log_loading {
+        let commits = if !self.refs_loaded || self.log_pending() {
             "Loading history…".to_string()
         } else if !self.query.is_empty() {
             format!("{} matching commit{}", fmt_int(n), history::plural(n))

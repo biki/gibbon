@@ -216,7 +216,9 @@ impl GitApp {
         let n = rows.len();
         let staged = self.status.iter().filter(|e| e.staged.is_some()).count();
         let amend = self.amend.is_some();
-        let list = if n == 0 {
+        let list = if !self.refs_loaded {
+            loading_note("Loading changes…", cx).into_any_element()
+        } else if n == 0 {
             // What is next with nothing to commit: the last commit, and
             // Push while the branch is ahead of its upstream.
             let last = (self.target == LogTarget::Head && self.query.is_empty())

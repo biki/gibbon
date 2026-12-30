@@ -571,6 +571,10 @@ impl GitApp {
         let t = cx.theme();
         let muted = t.colors.muted_foreground;
         let Some(file) = file else {
+            // The list beside it tells that the changes load.
+            if self.view == View::Changes && !self.refs_loaded {
+                return div().into_any_element();
+            }
             return div()
                 .size_full()
                 .flex()

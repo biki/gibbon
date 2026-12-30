@@ -104,6 +104,12 @@ impl GitApp {
         }
     }
 
+    /// The commit list does not show what it must yet. A list that loads
+    /// again shows the right commits meanwhile.
+    pub(super) fn log_pending(&self) -> bool {
+        self.log_loading && self.log_of.as_ref() != Some(&self.log_key())
+    }
+
     /// Take the commits of a log. The same list again, after a fetch for
     /// example, keeps its selected commits and the rows on screen. Another
     /// list, or a list for the commit `wanted`, scrolls to its selected
@@ -179,9 +185,9 @@ impl GitApp {
                 // An empty list has nothing to select.
                 .when(!self.commits.is_empty(), |d| {
                     d.child(if self.cursor.is_some() {
-                        "Loading commit…"
+                        loading_note("Loading commit…", cx)
                     } else {
-                        "Select a commit."
+                        div().child("Select a commit.")
                     })
                 })
                 .into_any_element()
@@ -236,6 +242,7 @@ impl GitApp {
                     .prefix(Icon::new(IconName::Search).size(px(14.)).text_color(muted)),
             );
         let searching = !self.query.is_empty();
+        let loading = !self.refs_loaded || self.log_loading;
         v_flex()
             .size_full()
             .when_some(self.render_pick_banner(&memo, cx), |d, b| d.child(b))
@@ -257,13 +264,13 @@ impl GitApp {
                             .items_center()
                             .justify_center()
                             .text_color(muted)
-                            .child(match (self.log_loading, searching) {
-                                (true, true) => "Searching…",
-                                (true, false) => "Loading history…",
-                                (false, true) => "No commits match the search.",
-                                (false, false) => "No commits yet.",
+                            .child(match (loading, searching) {
+                                (true, true) => loading_note("Searching…", cx),
+                                (true, false) => loading_note("Loading history…", cx),
+                                (false, true) => div().child("No commits match the search."),
+                                (false, false) => div().child("No commits yet."),
                             })
-                            .when(searching && !self.log_loading, |d| {
+                            .when(searching && !loading, |d| {
                                 d.child(
                                     secondary("clear-search")
                                         .child(icon_label(IconName::X, "Clear Search"))

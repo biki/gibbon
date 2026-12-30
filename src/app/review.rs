@@ -483,7 +483,8 @@ impl GitApp {
         let viewed = (0..n).filter(|&i| self.is_viewed(i)).count();
         let summary = match (&ui.error, &ui.diff) {
             (Some(e), _) => e.clone(),
-            (None, None) => "Loading changes…".to_string(),
+            // The body tells that they load. The space keeps the height.
+            (None, None) => " ".to_string(),
             (None, Some(d)) => {
                 let adds: u32 = d.files.iter().map(|f| f.additions).sum();
                 let dels: u32 = d.files.iter().map(|f| f.deletions).sum();
@@ -600,17 +601,14 @@ impl GitApp {
                     })),
             );
         let body = match &ui.diff {
+            None if ui.error.is_none() => loading_note("Loading changes…", cx).into_any_element(),
             None => div()
                 .flex_1()
                 .flex()
                 .items_center()
                 .justify_center()
                 .text_color(muted)
-                .child(if ui.error.is_some() {
-                    "Choose another base branch."
-                } else {
-                    "Loading changes…"
-                })
+                .child("Choose another base branch.")
                 .into_any_element(),
             Some(d) if d.files.is_empty() => v_flex()
                 .flex_1()

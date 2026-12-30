@@ -64,6 +64,7 @@ A native Git client for macOS in Rust on GPUI (gpui-kit). See README.md.
 - `src/app/palette.rs`, `src/app/settings_ui.rs`: the command palette and
   the settings dialog.
 - `src/app/hover.rs`: hover fades and the pointer over controls.
+- `src/app/loading.rs`: spinners for panes and rows whose content loads.
 
 ## Safety in tests and checks
 
@@ -97,6 +98,9 @@ test or a check run must never change the user's repositories or remotes.
   - `quiet`: text with an icon, for the actions of a row or a header.
   - `quiet_danger`: a `quiet` button for an action that loses work
     (discard, drop). Keep a gap or a separator between it and staging.
+- A view that loads shows `loading_note` (`src/app/loading.rs`), never its
+  empty state: "No local changes." must be true when it shows. The signs
+  of that file wait 150 ms, so a fast load does not flicker.
 - `confirm` takes the kind of its button: `ButtonVariant::Danger` for an
   action that loses work, `ButtonVariant::Primary` for a safe one.
 - Interface text uses the steps of `text_steps` in `src/app/mod.rs`

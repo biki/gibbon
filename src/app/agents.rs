@@ -308,7 +308,11 @@ impl GitApp {
         let t = cx.theme();
         let muted = t.colors.muted_foreground;
         let n = self.worktrees.len();
-        let mut parts = vec![format!("{n} worktree{}", history::plural(n))];
+        let mut parts = if self.refs_loaded {
+            vec![format!("{n} worktree{}", history::plural(n))]
+        } else {
+            vec!["The worktrees of this repository".to_string()]
+        };
         let running: Vec<Agent> = self.agents.values().flatten().copied().collect();
         if !running.is_empty() {
             parts.push(format!(
@@ -362,6 +366,9 @@ impl GitApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let muted = cx.theme().colors.muted_foreground;
+        if !self.refs_loaded {
+            return loading_note("Loading worktrees…", cx).into_any_element();
+        }
         if !self.has_worktrees() {
             return v_flex()
                 .size_full()
