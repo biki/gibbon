@@ -156,6 +156,83 @@ impl StatusLoad {
     }
 }
 
+/// What a full reload reads.
+struct RefsLoad {
+    state: Option<u64>,
+    head: HeadInfo,
+    branches: anyhow::Result<Vec<Branch>>,
+    status: StatusLoad,
+    stashes: anyhow::Result<Vec<git::Stash>>,
+    /// The worktrees, which one is this tab's, and the base branch.
+    worktrees: anyhow::Result<(Vec<git::Worktree>, Option<usize>, Option<String>)>,
+    merged: HashSet<String>,
+    /// This worktree's `.git` folder and the one with the refs.
+    dirs: anyhow::Result<(PathBuf, PathBuf)>,
+    spawned: HashMap<String, String>,
+}
+
+impl RefsLoad {
+    /// Most of the time goes into the start of the git processes, so those
+    /// that do not need each other run at the same time.
+    fn run(r: &Repo, git_dir: Option<&std::path::Path>) -> RefsLoad {
+        // First: a move during the load counts as not seen.
+        let state = git::refs_state(r).ok();
+        std::thread::scope(|s| {
+            let branches = s.spawn(|| git::branches(r));
+            let head = s.spawn(|| git::head(r));
+            let status = s.spawn(|| StatusLoad::run(r, git_dir));
+            let stashes = s.spawn(|| git::stashes(r));
+            let dirs = s.spawn(|| {
+                git::git_dir(r).map(|git_dir| {
+                    let common = git::common_dir(r).unwrap_or_else(|_| git_dir.clone());
+                    (git_dir, common)
+                })
+            });
+            let base = s.spawn(|| git::base_branch(r));
+            let worktrees = git::worktrees(r);
+            let base = joined(base);
+            let branches = joined(branches);
+            // These two need the branches and the base branch.
+            let merged_into = base.clone();
+            let merged = s.spawn(move || {
+                merged_into
+                    .and_then(|b| git::merged_branches(r, &b).ok())
+                    .unwrap_or_default()
+            });
+            let refs: HashSet<String> = branches
+                .iter()
+                .flatten()
+                .map(|b| b.refname.clone())
+                .collect();
+            let spawned = git::spawn_bases(r, &refs, base.as_deref());
+            let merged = joined(merged);
+            let worktrees = worktrees.map(|list| {
+                let own = r.root.canonicalize().unwrap_or_else(|_| r.root.clone());
+                let current = list.iter().position(|w| w.path == own);
+                (list, current, base.clone())
+            });
+            RefsLoad {
+                state,
+                head: joined(head),
+                branches,
+                status: joined(status),
+                stashes: joined(stashes),
+                worktrees,
+                merged,
+                dirs: joined(dirs),
+                spawned,
+            }
+        })
+    }
+}
+
+/// The result of a scoped thread. Its panic goes on in this one.
+fn joined<T>(thread: std::thread::ScopedJoinHandle<T>) -> T {
+    thread
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
 /// How often the worktree rows refresh without a change on disk, so their
 /// times stay right.
 const WORKTREE_TICK: std::time::Duration = std::time::Duration::from_secs(30);
@@ -732,47 +809,19 @@ impl GitApp {
         self.missed = DiskChange::default();
         let git_dir = self.git_dir.clone();
         cx.spawn(async move |this, cx| {
-            let r = repo;
-            let (state, head, branches, status, stashes, worktrees, merged, dirs, spawned) = cx
+            let RefsLoad {
+                state,
+                head,
+                branches,
+                status,
+                stashes,
+                worktrees,
+                merged,
+                dirs,
+                spawned,
+            } = cx
                 .background_executor()
-                .spawn(async move {
-                    // First: a move during the load counts as not seen.
-                    let state = git::refs_state(&r).ok();
-                    let branches = git::branches(&r);
-                    let worktrees = git::worktrees(&r).map(|list| {
-                        let own = r.root.canonicalize().unwrap_or_else(|_| r.root.clone());
-                        let current = list.iter().position(|w| w.path == own);
-                        (list, current, git::base_branch(&r))
-                    });
-                    let merged = match &worktrees {
-                        Ok((_, _, Some(base))) => {
-                            git::merged_branches(&r, base).unwrap_or_default()
-                        }
-                        _ => HashSet::new(),
-                    };
-                    let dirs = git::git_dir(&r).map(|git_dir| {
-                        let common = git::common_dir(&r).unwrap_or_else(|_| git_dir.clone());
-                        (git_dir, common)
-                    });
-                    let refs: HashSet<String> = branches
-                        .iter()
-                        .flatten()
-                        .map(|b| b.refname.clone())
-                        .collect();
-                    let base = worktrees.as_ref().ok().and_then(|(_, _, b)| b.clone());
-                    let spawned = git::spawn_bases(&r, &refs, base.as_deref());
-                    (
-                        state,
-                        git::head(&r),
-                        branches,
-                        StatusLoad::run(&r, git_dir.as_deref()),
-                        git::stashes(&r),
-                        worktrees,
-                        merged,
-                        dirs,
-                        spawned,
-                    )
-                })
+                .spawn(async move { RefsLoad::run(&repo, git_dir.as_deref()) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 let again = this.refs_load.finish();
