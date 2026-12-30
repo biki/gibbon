@@ -25,6 +25,9 @@ pub(crate) fn temp_repo(name: &str) -> TempRepo {
         &["config", "user.name", "Test"],
         &["config", "user.email", "test@example.com"],
         &["config", "commit.gpgsign", "false"],
+        // A commit starts it in the background, where it writes to `.git`
+        // while the test goes on.
+        &["config", "maintenance.auto", "false"],
     ] {
         repo.git(args).unwrap();
     }
