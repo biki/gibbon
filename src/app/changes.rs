@@ -172,16 +172,14 @@ impl GitApp {
 
     /// Stage the files `paths`, or unstage them when `staged`.
     fn stage_paths(&mut self, paths: Vec<String>, staged: bool, cx: &mut Context<Self>) {
-        self.run_op(
+        self.run_file_op(
             if staged { "Unstaging…" } else { "Staging…" },
-            None,
             move |repo| {
                 if staged {
                     git::unstage(repo, &paths)
                 } else {
                     git::stage(repo, &paths)
                 }
-                .map(|_| String::new())
             },
             cx,
         )
@@ -504,16 +502,14 @@ impl GitApp {
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let label = if staged { "Unstaging…" } else { "Staging…" };
-                        this.run_op(
+                        this.run_file_op(
                             label,
-                            None,
                             move |repo| {
                                 if staged {
                                     git::unstage_all(repo)
                                 } else {
                                     git::stage_all(repo)
                                 }
-                                .map(|_| String::new())
                             },
                             cx,
                         )
@@ -572,21 +568,7 @@ impl GitApp {
                             PopupMenuItem::new(if staged { "Unstage" } else { "Stage" }).on_click(
                                 move |_, _, cx| {
                                     let paths = paths.clone();
-                                    a.update(cx, |app, cx| {
-                                        app.run_op(
-                                            "Staging…",
-                                            None,
-                                            move |repo| {
-                                                if staged {
-                                                    git::unstage(repo, &paths)
-                                                } else {
-                                                    git::stage(repo, &paths)
-                                                }
-                                                .map(|_| String::new())
-                                            },
-                                            cx,
-                                        )
-                                    });
+                                    a.update(cx, |app, cx| app.stage_paths(paths, staged, cx));
                                 },
                             ),
                         );

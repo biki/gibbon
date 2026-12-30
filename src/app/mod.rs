@@ -1612,12 +1612,7 @@ impl GitApp {
             PatchOp::Unstage => "Unstaging…",
             PatchOp::Discard => "Discarding…",
         };
-        self.run_op(
-            label,
-            None,
-            move |repo| git::apply_patch(repo, &patch, op).map(|_| String::new()),
-            cx,
-        );
+        self.run_file_op(label, move |repo| git::apply_patch(repo, &patch, op), cx);
     }
 
     fn confirm_discard_lines(
@@ -1669,12 +1664,7 @@ impl GitApp {
             ButtonVariant::Danger,
             move |this, cx| {
                 let entries = entries.clone();
-                this.run_op(
-                    "Discarding…",
-                    None,
-                    move |repo| git::discard(repo, &entries).map(|_| String::new()),
-                    cx,
-                )
+                this.run_file_op("Discarding…", move |repo| git::discard(repo, &entries), cx)
             },
             window,
             cx,
@@ -1722,6 +1712,49 @@ impl GitApp {
         op: impl FnOnce(&Repo) -> anyhow::Result<String> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
+        self.run_op_then(label, ok_msg, op, Self::reload, cx);
+    }
+
+    /// Run an operation that changes only files and the index of this
+    /// worktree, such as a stage or a discard: no ref moves, so the
+    /// branches and the history stay as they are.
+    fn run_file_op(
+        &mut self,
+        label: &str,
+        op: impl FnOnce(&Repo) -> anyhow::Result<()> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        self.run_op_then(
+            label,
+            None,
+            move |repo| op(repo).map(|_| String::new()),
+            |this, cx| {
+                // With the changes on disk that came during the operation.
+                let mut change = std::mem::take(&mut this.missed);
+                let refs = std::mem::take(&mut change.refs);
+                change.files = true;
+                this.reload_files(&change, cx);
+                if refs {
+                    let change = DiskChange {
+                        refs,
+                        ..Default::default()
+                    };
+                    this.disk_changed(change, cx);
+                }
+            },
+            cx,
+        );
+    }
+
+    /// Run `op`, then `reload` what it changed, also after an error.
+    fn run_op_then(
+        &mut self,
+        label: &str,
+        ok_msg: Option<String>,
+        op: impl FnOnce(&Repo) -> anyhow::Result<String> + Send + 'static,
+        reload: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
         let Some(repo) = self.repo.clone() else {
             return;
         };
@@ -1760,7 +1793,7 @@ impl GitApp {
                     }
                     (Err(e), None) => this.toast(Some(false), e.to_string(), cx),
                 }
-                this.reload(cx);
+                reload(this, cx);
                 cx.notify();
             });
         })
