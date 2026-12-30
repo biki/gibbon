@@ -5,6 +5,8 @@ use super::*;
 #[derive(Clone, Debug)]
 pub struct Stash {
     pub index: usize,
+    /// Its commit. The index of a stash changes, this does not.
+    pub sha: String,
     /// The reflog subject: "On main: message" or "WIP on main: abc123 subject".
     pub message: String,
     pub time: i64,
@@ -37,7 +39,7 @@ impl Stash {
 }
 
 pub fn stashes(repo: &Repo) -> Result<Vec<Stash>> {
-    let out = repo.git(&["stash", "list", "--format=%gd%x1f%gs%x1f%ct"])?;
+    let out = repo.git(&["stash", "list", "--format=%gd%x1f%gs%x1f%ct%x1f%H"])?;
     Ok(out
         .lines()
         .filter_map(|l| {
@@ -52,6 +54,7 @@ pub fn stashes(repo: &Repo) -> Result<Vec<Stash>> {
                 index,
                 message: f.get(1)?.to_string(),
                 time: f.get(2)?.parse().unwrap_or(0),
+                sha: f.get(3)?.to_string(),
             })
         })
         .collect())
@@ -78,8 +81,9 @@ pub fn stash_drop(repo: &Repo, index: usize) -> Result<String> {
 
 /// A stash as a commit: its message, time and full diff, new files included.
 pub fn stash_detail(repo: &Repo, stash: &Stash) -> Result<CommitDetail> {
-    let r = stash.refname();
-    let header = repo.git(&["log", "-1", "--format=%H%x1f%an%x1f%ae%x1f%at", r.as_str()])?;
+    // Not by its index: another stash can have it by now.
+    let r = &stash.sha;
+    let header = repo.git(&["log", "-1", "--format=%H%x1f%an%x1f%ae%x1f%at", r])?;
     let f: Vec<&str> = header.trim_end().splitn(4, '\x1f').collect();
     if f.len() < 4 {
         bail!("unexpected git log output for {r}");
@@ -91,7 +95,7 @@ pub fn stash_detail(repo: &Repo, stash: &Stash) -> Result<CommitDetail> {
         "--include-untracked",
         "--no-color",
         "-M",
-        r.as_str(),
+        r,
     ])?;
     let time = f[3].parse().unwrap_or(stash.time);
     Ok(CommitDetail {
@@ -129,8 +133,24 @@ mod tests {
             paths.contains(&"n.txt") && paths.contains(&"new.txt"),
             "{paths:?}"
         );
+        assert_eq!(d.sha, list[0].sha);
         stash_apply(r, 0, true).unwrap();
         assert!(stashes(r).unwrap().is_empty());
         assert_eq!(status(r).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_stash_stays_the_same_when_its_index_moves() {
+        let t = two_hunk_repo("stash-index");
+        let r = &t.0;
+        stash_push(r, "first").unwrap();
+        let first = stashes(r).unwrap().remove(0);
+        std::fs::write(r.root.join("other.txt"), "x\n").unwrap();
+        stash_push(r, "second").unwrap();
+        // The second stash has index 0 now.
+        let d = stash_detail(r, &first).unwrap();
+        assert_eq!(d.sha, first.sha);
+        assert_eq!(d.files[0].path, "n.txt");
+        assert_eq!(stashes(r).unwrap()[1].sha, first.sha);
     }
 }

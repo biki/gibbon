@@ -9,11 +9,13 @@ use super::*;
 impl GitApp {
     pub(super) fn show_stash(&mut self, index: usize, cx: &mut Context<Self>) {
         self.view = View::Stash(index);
-        self.stash_file = 0;
         self.load_stash_detail(cx);
         cx.notify();
     }
 
+    /// Load the files of the shown stash. The files of another stash go at
+    /// once: they must not show under the title of this one. A stash never
+    /// changes, so one that shows already stays, with its selected file.
     pub(super) fn load_stash_detail(&mut self, cx: &mut Context<Self>) {
         let View::Stash(index) = self.view else {
             return;
@@ -23,13 +25,25 @@ impl GitApp {
             self.stashes.iter().find(|s| s.index == index).cloned(),
         ) else {
             self.stash_detail = None;
+            self.stash_task = None;
             return;
         };
+        if self
+            .stash_detail
+            .as_ref()
+            .is_some_and(|d| d.sha == stash.sha)
+        {
+            self.stash_task = None;
+            return;
+        }
+        self.stash_detail = None;
+        self.stash_file = 0;
         self.stash_styles.task = None;
         let shown = self.shown_file_rule("stash", cx);
         let theme = cx.theme().highlight_theme.clone();
         let executor = cx.background_executor().clone();
-        cx.spawn(async move |this, cx| {
+        // The load of another stash stops.
+        self.stash_task = Some(cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move {
@@ -40,9 +54,7 @@ impl GitApp {
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                if this.view != View::Stash(index) {
-                    return;
-                }
+                this.stash_task = None;
                 match result {
                     Ok((d, ix, colors)) => {
                         this.stash_file = ix;
@@ -54,8 +66,7 @@ impl GitApp {
                 }
                 cx.notify();
             });
-        })
-        .detach();
+        }));
     }
 
     pub(super) fn stash_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -136,6 +147,9 @@ impl GitApp {
         let t = cx.theme();
         let muted = t.colors.muted_foreground;
         let Some(stash) = self.stashes.iter().find(|s| s.index == index).cloned() else {
+            if !self.refs_loaded {
+                return loading_note("Loading stash…", cx).into_any_element();
+            }
             return div()
                 .size_full()
                 .flex()
@@ -202,18 +216,21 @@ impl GitApp {
                     .on_click(cx.listener(move |this, _, _, cx| this.stash_op(index, true, cx))),
             );
         if self.stash_detail.is_none() {
+            let body = if self.stash_task.is_some() {
+                loading_note("Loading stash…", cx)
+            } else {
+                div()
+                    .flex_1()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_color(muted)
+                    .child("The files of this stash did not load.")
+            };
             return v_flex()
                 .size_full()
                 .child(header)
-                .child(
-                    div()
-                        .flex_1()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_color(muted)
-                        .child("Loading stash…"),
-                )
+                .child(body)
                 .into_any_element();
         }
         let border = cx.theme().colors.border;

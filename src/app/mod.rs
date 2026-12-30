@@ -254,6 +254,8 @@ pub struct GitApp {
     cleanup: Vec<cleanup::CleanupRow>,
     cleanup_epoch: u64,
     stash_detail: Option<Rc<CommitDetail>>,
+    /// The load of `stash_detail`, while it runs.
+    stash_task: Option<Task<()>>,
     stash_styles: FileStyles,
     stash_file: usize,
     rebase: Option<rebase::RebaseUi>,
@@ -465,6 +467,7 @@ impl GitApp {
             cleanup: vec![],
             cleanup_epoch: 0,
             stash_detail: None,
+            stash_task: None,
             stash_styles: FileStyles::default(),
             stash_file: 0,
             rebase: None,
@@ -734,7 +737,6 @@ impl GitApp {
                 this.load_activity(cx);
                 if let View::Stash(i) = this.view {
                     if this.stashes.iter().any(|s| s.index == i) {
-                        this.stash_file = 0;
                         this.load_stash_detail(cx);
                     } else {
                         this.view = View::Changes;
