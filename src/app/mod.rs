@@ -134,6 +134,9 @@ impl DiskChange {
     }
 }
 
+/// See `GitApp::detail_task`.
+type DetailLoad = ((String, Option<String>), Task<()>);
+
 /// One state of an index file. Git writes a new file each time.
 type IndexStamp = (u64, SystemTime, u64);
 
@@ -519,9 +522,9 @@ pub struct GitApp {
     /// Changes on disk during an operation or a full reload.
     missed: DiskChange,
     log_epoch: u64,
-    /// The load of the selected commit, while it runs. A new selection
-    /// drops it.
-    detail_task: Option<Task<()>>,
+    /// The load of the selected commit, while it runs: its SHA, the file
+    /// that a search asks for, and the task. A new selection drops it.
+    detail_task: Option<DetailLoad>,
     /// The load of the selected working-tree file and of its colors.
     change_task: Option<Task<()>>,
     /// The parts of the tab in their own views (see `pane`).
@@ -1402,9 +1405,7 @@ impl GitApp {
     }
 
     fn load_detail(&mut self, cx: &mut Context<Self>) {
-        // A load that still runs: you pass over commits, with a held arrow key
-        // for example.
-        let passing = self.detail_task.take().is_some();
+        let running = self.detail_task.take();
         let (Some(repo), Some(commit)) = (
             self.repo.clone(),
             self.cursor.and_then(|i| self.commits.get(i)),
@@ -1412,6 +1413,22 @@ impl GitApp {
             self.detail = None;
             return;
         };
+        // A search for a file shows that file, by its path in the commit.
+        let searched = commit
+            .path
+            .clone()
+            .or_else(|| self.query.single_path().map(str::to_string));
+        let of = (commit.sha.clone(), searched.clone());
+        // A load that still runs: you pass over commits, with a held arrow key
+        // for example.
+        let passing = running.is_some();
+        // Or the list loaded again, and its commit still loads.
+        if self.pending_path.is_none()
+            && let Some(same) = running.filter(|(o, _)| *o == of)
+        {
+            self.detail_task = Some(same);
+            return;
+        }
         if let Some(d) = self.detail.clone().filter(|d| d.sha == commit.sha) {
             if let Some(ix) = self.pending_path.take().and_then(|p| file_at(&d.files, &p)) {
                 self.detail_file = ix;
@@ -1420,12 +1437,7 @@ impl GitApp {
             self.highlight_shown(cx);
             return;
         }
-        // A search for a file shows that file, by its path in the commit.
         let wanted = self.pending_path.take();
-        let searched = commit
-            .path
-            .clone()
-            .or_else(|| self.query.single_path().map(str::to_string));
         let sha = commit.sha.clone();
         // The colors of the commit shown before are not needed any more.
         self.detail_styles.task = None;
@@ -1433,7 +1445,7 @@ impl GitApp {
         let shown = self.shown_file_rule("commit", cx);
         let theme = cx.theme().highlight_theme.clone();
         let executor = cx.background_executor().clone();
-        self.detail_task = Some(cx.spawn(async move |this, cx| {
+        let task = cx.spawn(async move |this, cx| {
             if passing {
                 cx.background_executor().timer(PASSING_DELAY).await;
             }
@@ -1466,7 +1478,8 @@ impl GitApp {
                 }
                 cx.notify();
             });
-        }));
+        });
+        self.detail_task = Some((of, task));
     }
 
     /// Which file a new commit or stash shows first: the first file of the
