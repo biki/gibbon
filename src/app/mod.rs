@@ -287,6 +287,8 @@ pub struct GitApp {
     /// For a browsed branch: its commits that HEAD does not contain.
     picks: Rc<HashMap<String, PickState>>,
     log_loading: bool,
+    /// What `commits` shows. None until a log loads.
+    log_of: Option<history::LogKey>,
     /// The search field of the commit list.
     search: Entity<InputState>,
     /// The search that `commits` shows (see `crate::search`).
@@ -484,6 +486,7 @@ impl GitApp {
             }),
             picks: Rc::new(HashMap::new()),
             log_loading: false,
+            log_of: None,
             search,
             query: crate::search::Query::default(),
             search_task: None,
@@ -993,14 +996,11 @@ impl GitApp {
         self.log_epoch += 1;
         let epoch = self.log_epoch;
         self.log_loading = true;
+        let key = self.log_key();
         let target = self.target.clone();
         let query = self.query.clone();
         let foreign = self.foreign_target().map(str::to_string);
-        let keep = self.pending_commit.take().or_else(|| {
-            self.cursor
-                .and_then(|i| self.commits.get(i))
-                .map(|c| c.sha.clone())
-        });
+        let wanted = self.pending_commit.take();
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -1037,23 +1037,14 @@ impl GitApp {
                 this.log_loading = false;
                 match result {
                     Ok((commits, graph, picks)) => {
-                        let ix = keep
-                            .and_then(|sha| commits.iter().position(|c| c.sha == sha))
-                            .or((!commits.is_empty()).then_some(0));
                         if let Some(sha) = this.jump.take()
                             && !commits.iter().any(|c| c.sha == sha)
                         {
                             this.missed_jump(&sha, cx);
                         }
-                        this.commits = Rc::new(commits);
+                        this.show_log(key, commits, wanted);
                         this.graph = Rc::new(graph);
                         this.picks = Rc::new(picks);
-                        this.selected = ix.into_iter().collect();
-                        this.anchor = ix;
-                        this.cursor = ix;
-                        if let Some(ix) = ix {
-                            this.log_scroll.scroll_to_item(ix, ScrollStrategy::Top);
-                        }
                         this.load_detail(cx);
                     }
                     Err(e) => this.toast(Some(false), e.to_string(), cx),

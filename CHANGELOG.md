@@ -13,6 +13,7 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - An underscore in Markdown no longer colors the text up to one in another paragraph
 - Inline code in Markdown diffs has the color of strings, as code blocks do
 - A quick step to another commit and back no longer shows the files of the other commit
+- History keeps its place and its selected commits when it reloads, for example after a fetch
 
 ## [0.7.0] - 2026-12-18
 

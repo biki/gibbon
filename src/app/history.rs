@@ -9,6 +9,7 @@ use std::ops::Range;
 
 use gpui_kit::component::Colorize as _;
 use gpui_kit::component::menu::ContextMenuExt as _;
+use gpui_kit::component::scroll::ScrollbarHandle as _;
 
 use super::*;
 
@@ -44,7 +45,102 @@ struct CommitMemo {
     rows: Rc<Vec<FileRow>>,
 }
 
+/// Where the rows of a commit list are after it loads again.
+struct Place<'a> {
+    old: &'a [Commit],
+    new: HashMap<&'a str, usize>,
+}
+
+impl<'a> Place<'a> {
+    fn new(old: &'a [Commit], new: &'a [Commit]) -> Self {
+        let new = new.iter().enumerate();
+        Place {
+            old,
+            new: new.map(|(i, c)| (c.sha.as_str(), i)).collect(),
+        }
+    }
+
+    /// The new row of the commit in row `ix`. None when it is gone.
+    fn of(&self, ix: usize) -> Option<usize> {
+        self.new.get(self.old.get(ix)?.sha.as_str()).copied()
+    }
+
+    /// The row to put at the top, where row `top` was: the commits on
+    /// screen stay where they are. A list at its top stays there, so new
+    /// commits show. `top` has a fraction when it cuts a row.
+    fn top(&self, top: f32) -> f32 {
+        if top < 1. {
+            return top;
+        }
+        (top as usize..self.old.len())
+            .find_map(|i| Some(top + self.of(i)? as f32 - i as f32))
+            .unwrap_or(top)
+            .max(0.)
+    }
+}
+
+/// What a commit list shows. A log with the same key is the same list,
+/// loaded again.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct LogKey {
+    target: LogTarget,
+    /// The checked-out branch, when the list is its history: after a switch
+    /// it is another list.
+    branch: Option<String>,
+    query: crate::search::Query,
+}
+
 impl GitApp {
+    /// What the commit list must show now.
+    pub(super) fn log_key(&self) -> LogKey {
+        LogKey {
+            target: self.target.clone(),
+            branch: self
+                .head
+                .branch
+                .clone()
+                .filter(|_| self.target == LogTarget::Head),
+            query: self.query.clone(),
+        }
+    }
+
+    /// Take the commits of a log. The same list again, after a fetch for
+    /// example, keeps its selected commits and the rows on screen. Another
+    /// list, or a list for the commit `wanted`, scrolls to its selected
+    /// commit.
+    pub(super) fn show_log(&mut self, key: LogKey, commits: Vec<Commit>, wanted: Option<String>) {
+        let again = wanted.is_none() && self.log_of.as_ref() == Some(&key);
+        let place = Place::new(&self.commits, &commits);
+        let found = match &wanted {
+            Some(sha) => commits.iter().position(|c| &c.sha == sha),
+            None => self.cursor.and_then(|i| place.of(i)),
+        };
+        let last = commits.len().checked_sub(1);
+        if again {
+            // An amend or a rebase puts another commit in the same row.
+            let cursor = found.or(self.cursor.or(Some(0)).min(last));
+            self.selected = self.selected.iter().filter_map(|&i| place.of(i)).collect();
+            if self.selected.is_empty() {
+                self.selected.extend(cursor);
+            }
+            self.anchor = self.anchor.and_then(|i| place.of(i)).or(cursor);
+            self.cursor = cursor;
+            let mut offset = self.log_scroll.offset();
+            offset.y = -px(ROW_H) * place.top(-offset.y / px(ROW_H));
+            self.log_scroll.set_offset(offset);
+        } else {
+            let cursor = found.or(last.map(|_| 0));
+            self.selected = cursor.into_iter().collect();
+            self.anchor = cursor;
+            self.cursor = cursor;
+            if let Some(ix) = cursor {
+                self.log_scroll.scroll_to_item(ix, ScrollStrategy::Top);
+            }
+        }
+        self.commits = Rc::new(commits);
+        self.log_of = Some(key);
+    }
+
     /// The commit list above, the shown commit below: its files beside its
     /// diff. Each is a pane.
     pub(super) fn render_history(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1047,7 +1143,45 @@ fn sha_chip(sha: &str, cx: &App) -> impl IntoElement {
 #[cfg(test)]
 mod tests {
     // Not `super::*`: that brings in GPUI's `test` macro.
-    use super::reflow;
+    use super::{Place, reflow};
+    use crate::git::Commit;
+
+    /// A list of commits, one for each letter.
+    fn list(shas: &str) -> Vec<Commit> {
+        shas.chars()
+            .map(|c| Commit {
+                sha: c.to_string(),
+                parents: vec![],
+                author: String::new(),
+                time: 0,
+                subject: String::new(),
+                refs: vec![],
+                path: None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_list_that_loads_again_keeps_its_rows() {
+        let (old, new) = (list("abcdef"), list("xyabcdef"));
+        let place = Place::new(&old, &new);
+        assert_eq!(place.of(2), Some(4));
+        // Two new commits at the top move the rows down by two.
+        assert_eq!(place.top(3.5), 5.5);
+        // At the top, the new commits show.
+        assert_eq!(place.top(0.), 0.);
+    }
+
+    #[test]
+    fn a_list_without_its_top_row_keeps_the_next_one() {
+        let (old, new) = (list("abcdef"), list("ade"));
+        let place = Place::new(&old, &new);
+        assert_eq!(place.of(1), None);
+        // "b" and "c" are gone: "d" stays two rows below the top.
+        assert_eq!(place.top(1.), 0.);
+        assert_eq!(place.top(3.), 1.);
+        assert_eq!(Place::new(&old, &[]).top(3.), 3.);
+    }
 
     #[test]
     fn reflow_joins_wrapped_prose() {
