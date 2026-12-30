@@ -15,6 +15,7 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A quick step to another commit and back no longer shows the files of the other commit
 - Changes, History, Activity and Agents show that they load, not that they are empty
 - A spinner shows while a diff, commit, image, document, search, review or rebase plan loads
+- The pull requests stay in the sidebar when GitHub does not answer
 - A stash never shows the files of the stash before it, and it keeps its file when it reloads
 - History keeps its place and its selected commits when it reloads, for example after a fetch
 

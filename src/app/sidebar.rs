@@ -17,7 +17,8 @@ enum Row {
     Header {
         key: &'static str,
         label: &'static str,
-        count: usize,
+        /// None while the first load of its rows runs.
+        count: Option<usize>,
         /// Branches that a cleanup lists, for the local branches.
         stale: usize,
     },
@@ -166,7 +167,7 @@ impl GitApp {
                 rows.push(Row::Header {
                     key: "worktrees",
                     label: "Worktrees",
-                    count: matches.len(),
+                    count: Some(matches.len()),
                     stale: 0,
                 });
                 if !self.collapsed.contains("worktrees") {
@@ -204,12 +205,23 @@ impl GitApp {
                         .collect()
                 };
                 if matches.is_empty() {
+                    // Keep the place of the pull requests until they are
+                    // there. The rows below would move otherwise.
+                    if key == "prs" && self.prs.is_empty() && self.prs_loading && self.prs_expected
+                    {
+                        rows.push(Row::Header {
+                            key,
+                            label,
+                            count: None,
+                            stale: 0,
+                        });
+                    }
                     continue;
                 }
                 rows.push(Row::Header {
                     key,
                     label,
-                    count: matches.len(),
+                    count: Some(matches.len()),
                     stale: 0,
                 });
                 if !self.collapsed.contains(key) {
@@ -232,7 +244,7 @@ impl GitApp {
             rows.push(Row::Header {
                 key,
                 label,
-                count: matches.len(),
+                count: Some(matches.len()),
                 stale: if kind == RefKind::Local {
                     self.stale_branches().len()
                 } else {
@@ -590,7 +602,10 @@ impl GitApp {
                                 })),
                         )
                     })
-                    .child(count.to_string())
+                    .child(match count {
+                        Some(n) => n.to_string().into_any_element(),
+                        None => loading_dot("loading-pulls", cx).into_any_element(),
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if !this.collapsed.remove(key) {
                             this.collapsed.insert(key);

@@ -218,6 +218,10 @@ pub struct GitApp {
     window_active: bool,
     stashes: Vec<git::Stash>,
     prs: Vec<crate::github::PullRequest>,
+    /// The pull requests load.
+    prs_loading: bool,
+    /// The last load found open pull requests, also one of an earlier run.
+    prs_expected: bool,
     /// Checks, review and merge state of the pull requests, by number.
     pr_status: HashMap<u64, crate::github::PrStatus>,
     /// When `pr_status` last loaded.
@@ -451,6 +455,8 @@ impl GitApp {
             edited: HashMap::new(),
             stashes: vec![],
             prs: vec![],
+            prs_loading: false,
+            prs_expected: false,
             pr_status: HashMap::new(),
             pr_status_at: None,
             pr_epoch: 0,
@@ -1672,6 +1678,7 @@ impl GitApp {
             viewed: self.viewed_to_save(),
             review_bases: self.review_bases.clone(),
             activity_seen: self.activity_seen,
+            pulls: self.prs_expected,
         })
     }
 
@@ -1713,6 +1720,7 @@ impl GitApp {
         self.pending_file = Some(s.file);
         self.change_sel = s.change;
         self.activity_seen = s.activity_seen;
+        self.prs_expected = s.pulls;
         self.activity_mark = s.activity_seen.unwrap_or(0);
     }
 
@@ -1885,10 +1893,12 @@ impl GitApp {
     }
 
     /// Open pull requests from GitHub. Quietly empty for other hosts.
+    /// Without an answer, offline for example, the last list stays.
     fn load_prs(&mut self, cx: &mut Context<Self>) {
         let Some(repo) = self.repo.clone() else {
             return;
         };
+        self.prs_loading = true;
         cx.spawn(async move |this, cx| {
             let r = repo.clone();
             let prs = cx
@@ -1897,7 +1907,11 @@ impl GitApp {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 if this.repo.as_ref().map(|r| &r.root) == Some(&repo.root) {
-                    this.prs = prs.unwrap_or_default();
+                    this.prs_loading = false;
+                    if let Ok(prs) = prs {
+                        this.prs_expected = !prs.is_empty();
+                        this.prs = prs;
+                    }
                     this.load_pr_status(cx);
                     cx.notify();
                 }

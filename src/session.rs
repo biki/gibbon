@@ -92,6 +92,8 @@ pub struct RepoState {
     pub review_bases: HashMap<String, String>,
     /// Moves of the branches after this time are new.
     pub activity_seen: Option<i64>,
+    /// It had open pull requests: the sidebar keeps a place for them.
+    pub pulls: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
