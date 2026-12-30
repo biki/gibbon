@@ -21,6 +21,7 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A fetch without news no longer reloads the history, and an edit reloads only its own worktree
 - Many quick changes on disk no longer start a `git status` each: one runs, and one more at the end
 
 ## [0.7.0] - 2026-12-18

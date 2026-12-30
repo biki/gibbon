@@ -63,6 +63,29 @@ pub fn head(repo: &Repo) -> HeadInfo {
     info
 }
 
+/// What the refs, the stashes and the worktrees are, as one value. While it
+/// stays the same, a reload shows nothing new: git writes the files of the
+/// refs also when it packs them, or for a push of what is there already.
+pub fn refs_state(repo: &Repo) -> Result<u64> {
+    use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+    let (refs, stashes, worktrees) = std::thread::scope(|s| {
+        let stashes = s.spawn(|| repo.git(&["stash", "list", "--format=%H"]));
+        // With the HEAD and the branch of each worktree, this one included.
+        let worktrees = s.spawn(|| repo.git(&["worktree", "list", "--porcelain"]));
+        let refs = repo.git(&[
+            "for-each-ref",
+            "--format=%(refname) %(objectname) %(symref) %(upstream)",
+        ]);
+        (refs, stashes.join(), worktrees.join())
+    });
+    let failed = |_| anyhow::anyhow!("could not read the refs");
+    let mut hash = DefaultHasher::new();
+    refs?.hash(&mut hash);
+    stashes.map_err(failed)??.hash(&mut hash);
+    worktrees.map_err(failed)??.hash(&mut hash);
+    Ok(hash.finish())
+}
+
 pub fn branches(repo: &Repo) -> Result<Vec<Branch>> {
     let out = repo.git(&[
         "for-each-ref",
@@ -111,4 +134,49 @@ pub fn branches(repo: &Repo) -> Result<Vec<Branch>> {
         });
     }
     Ok(list)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::test_util::*;
+
+    #[test]
+    fn refs_state_changes_only_when_something_moves() {
+        let t = temp_repo("refs-state");
+        let r = &t.0;
+        commit_file(r, "a.txt", "one", "one");
+        let mut last = refs_state(r).unwrap();
+        assert_eq!(refs_state(r).unwrap(), last);
+        // Git writes the refs again, but they are the same.
+        r.git(&["pack-refs", "--all"]).unwrap();
+        assert_eq!(refs_state(r).unwrap(), last);
+        // Files and the index are not refs.
+        std::fs::write(r.root.join("a.txt"), "x\n").unwrap();
+        stage(r, &["a.txt".to_string()]).unwrap();
+        assert_eq!(refs_state(r).unwrap(), last);
+
+        let mut moved = |what: &str| {
+            let now = refs_state(r).unwrap();
+            assert_ne!(now, last, "{what}");
+            last = now;
+        };
+        stash_push(r, "first").unwrap();
+        moved("a stash");
+        std::fs::write(r.root.join("a.txt"), "y\n").unwrap();
+        stash_push(r, "second").unwrap();
+        moved("another stash");
+        // The top stash, which `refs/stash` points at, stays.
+        stash_drop(r, 1).unwrap();
+        moved("a dropped stash");
+        r.git(&["branch", "other"]).unwrap();
+        moved("a new branch");
+        r.git(&["switch", "-q", "other"]).unwrap();
+        moved("a switch to a branch with the same commit");
+        commit_file(r, "a.txt", "two", "two");
+        moved("a commit");
+        let wt = r.root.join("wt").to_string_lossy().into_owned();
+        r.git(&["worktree", "add", "-q", "--detach", &wt]).unwrap();
+        moved("a new worktree");
+    }
 }

@@ -98,25 +98,61 @@ enum Shown {
     Review,
 }
 
-/// What changed on disk: the most that must reload for this worktree, and
-/// whether another worktree of the repository changed.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// What changed on disk since the last look.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct DiskChange {
-    own: Option<crate::watch::Change>,
-    others: bool,
+    refs: bool,
+    files: bool,
+    index: bool,
+    /// The other worktrees that changed, by their folders.
+    worktrees: HashSet<PathBuf>,
 }
 
 impl DiskChange {
     fn add(&mut self, change: crate::watch::Change) {
+        use crate::watch::Change;
         match change {
-            crate::watch::Change::Worktrees => self.others = true,
-            own => self.own = self.own.max(Some(own)),
+            Change::Refs => self.refs = true,
+            Change::Files => self.files = true,
+            Change::Index => self.index = true,
+            Change::Worktree(root) => {
+                self.worktrees.insert(root);
+            }
         }
     }
 
     fn merge(&mut self, other: DiskChange) {
-        self.own = self.own.max(other.own);
-        self.others |= other.others;
+        self.refs |= other.refs;
+        self.files |= other.files;
+        self.index |= other.index;
+        self.worktrees.extend(other.worktrees);
+    }
+}
+
+/// One state of an index file. Git writes a new file each time.
+type IndexStamp = (u64, SystemTime, u64);
+
+fn index_stamp(git_dir: &std::path::Path) -> Option<IndexStamp> {
+    use std::os::unix::fs::MetadataExt as _;
+    let m = std::fs::metadata(git_dir.join("index")).ok()?;
+    Some((m.ino(), m.modified().ok()?, m.len()))
+}
+
+/// The status, and the index that it is from.
+struct StatusLoad {
+    index: Option<IndexStamp>,
+    entries: anyhow::Result<Vec<StatusEntry>>,
+    paused: Option<git::Paused>,
+}
+
+impl StatusLoad {
+    fn run(repo: &Repo, git_dir: Option<&std::path::Path>) -> StatusLoad {
+        StatusLoad {
+            // Before the status: a change during it counts as not seen.
+            index: git_dir.and_then(index_stamp),
+            entries: git::status(repo),
+            paused: git::paused(repo),
+        }
     }
 }
 
@@ -207,10 +243,18 @@ pub struct GitApp {
     /// Refs and status of the open repository have loaded once.
     refs_loaded: bool,
     refs_load: Once,
+    /// The refs that the last full reload is from (`git::refs_state`).
+    refs_state: Option<u64>,
+    /// A comparison of the refs with `refs_state` runs.
+    refs_checking: bool,
     status_load: Once,
     /// Counts the loads of the status, and the one that `status` is from.
     status_epoch: u64,
     status_shown: u64,
+    /// The index that `status` is from.
+    index_seen: Option<IndexStamp>,
+    /// The `.git` folder of this worktree, after the first load.
+    git_dir: Option<PathBuf>,
     branches: Vec<Branch>,
     status: Vec<StatusEntry>,
     /// When this tab saw each deleted file of `status` go: a deleted file has
@@ -388,6 +432,8 @@ pub struct GitApp {
     hidden: bool,
     /// What changed on disk while the tab was hidden.
     hidden_change: DiskChange,
+    /// Changes on disk during an operation or a full reload.
+    missed: DiskChange,
     log_epoch: u64,
     /// The load of the selected commit, while it runs. A new selection
     /// drops it.
@@ -456,9 +502,13 @@ impl GitApp {
             head: HeadInfo::default(),
             refs_loaded: false,
             refs_load: Once::default(),
+            refs_state: None,
+            refs_checking: false,
             status_load: Once::default(),
             status_epoch: 0,
             status_shown: 0,
+            index_seen: None,
+            git_dir: None,
             branches: vec![],
             status: vec![],
             deleted_at: HashMap::new(),
@@ -564,6 +614,7 @@ impl GitApp {
             restored: false,
             hidden: false,
             hidden_change: DiskChange::default(),
+            missed: DiskChange::default(),
             window_active: window.is_window_active(),
             log_epoch: 0,
             detail_task: None,
@@ -677,11 +728,16 @@ impl GitApp {
         }
         self.status_epoch += 1;
         let epoch = self.status_epoch;
+        // This load covers them.
+        self.missed = DiskChange::default();
+        let git_dir = self.git_dir.clone();
         cx.spawn(async move |this, cx| {
             let r = repo;
-            let (head, branches, status, paused, stashes, worktrees, merged, dirs, spawned) = cx
+            let (state, head, branches, status, stashes, worktrees, merged, dirs, spawned) = cx
                 .background_executor()
                 .spawn(async move {
+                    // First: a move during the load counts as not seen.
+                    let state = git::refs_state(&r).ok();
                     let branches = git::branches(&r);
                     let worktrees = git::worktrees(&r).map(|list| {
                         let own = r.root.canonicalize().unwrap_or_else(|_| r.root.clone());
@@ -706,10 +762,10 @@ impl GitApp {
                     let base = worktrees.as_ref().ok().and_then(|(_, _, b)| b.clone());
                     let spawned = git::spawn_bases(&r, &refs, base.as_deref());
                     (
+                        state,
                         git::head(&r),
                         branches,
-                        git::status(&r),
-                        git::paused(&r),
+                        StatusLoad::run(&r, git_dir.as_deref()),
                         git::stashes(&r),
                         worktrees,
                         merged,
@@ -719,23 +775,15 @@ impl GitApp {
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                if this.refs_load.finish() {
-                    this.reload(cx);
-                }
+                let again = this.refs_load.finish();
+                this.refs_state = state;
                 this.head = head;
                 match branches {
                     Ok(b) => this.branches = b,
                     Err(e) => this.toast(Some(false), e.to_string(), cx),
                 }
-                match status {
-                    // A load of the status that started later is done already.
-                    Ok(_) if epoch < this.status_shown => {}
-                    Ok(s) => {
-                        this.status_shown = epoch;
-                        this.set_status(s);
-                        this.paused = paused;
-                    }
-                    Err(e) => this.toast(Some(false), e.to_string(), cx),
+                if let Err(e) = this.take_status(epoch, status) {
+                    this.toast(Some(false), e.to_string(), cx);
                 }
                 this.refs_loaded = true;
                 this.stashes = stashes.unwrap_or_default();
@@ -755,6 +803,9 @@ impl GitApp {
                     .filter(|&(i, _)| Some(i) != this.current_worktree)
                     .map(|(_, w)| w.path.clone())
                     .collect();
+                if let Ok((git_dir, _)) = &dirs {
+                    this.git_dir = Some(git_dir.clone());
+                }
                 if this.watched.as_ref() != Some(&others) {
                     this.start_watcher(dirs.map_err(|e| e.to_string()), others, cx);
                 }
@@ -784,6 +835,11 @@ impl GitApp {
                 this.ensure_change_selection(cx);
                 this.load_change_diff(cx);
                 this.load_log(cx);
+                if again {
+                    this.reload(cx);
+                } else {
+                    this.reload_missed(cx);
+                }
                 cx.notify();
             });
         })
@@ -791,7 +847,7 @@ impl GitApp {
     }
 
     /// Reload on changes outside the app: status for file edits, everything
-    /// for ref moves, the worktree rows for changes in `others`. Bursts
+    /// for ref moves, the row of the worktree for changes in `others`. Bursts
     /// (saves, checkouts, builds) settle for 300 ms. `dirs` is this
     /// worktree's `.git` folder and the one with the refs.
     fn start_watcher(
@@ -846,28 +902,85 @@ impl GitApp {
 
     /// Reload what `change` touched. A hidden tab reloads when it is shown.
     fn disk_changed(&mut self, change: DiskChange, cx: &mut Context<Self>) {
-        use crate::watch::Change;
-        // A running operation reloads when it ends.
-        if self.busy.is_some() {
+        // An operation reloads when it ends. What it and the running loads
+        // do not cover comes after them, in `reload_missed`.
+        if self.busy.is_some() || self.refs_load.running() || self.refs_checking {
+            self.missed.merge(change);
             return;
         }
         if self.hidden {
             self.hidden_change.merge(change);
             return;
         }
-        match change.own {
-            // A full reload includes the worktrees.
-            Some(Change::Refs) => return self.reload(cx),
-            Some(Change::Files) => self.reload_status(cx),
-            _ => {}
+        if change.refs {
+            self.check_refs(change, cx);
+        } else {
+            self.reload_files(&change, cx);
         }
-        if change.others {
-            self.load_worktree_info(false, cx);
-            // Switches in other worktrees.
-            self.load_activity(cx);
+    }
+
+    /// Handle the changes on disk that came during an operation or a load.
+    fn reload_missed(&mut self, cx: &mut Context<Self>) {
+        let change = std::mem::take(&mut self.missed);
+        if change != DiskChange::default() {
+            self.disk_changed(change, cx);
+        }
+    }
+
+    /// Git wrote refs. Reload all when they moved, else only the files of
+    /// `change`: most writes move nothing new for this tab, such as those
+    /// of its own operation, which has reloaded already.
+    fn check_refs(&mut self, change: DiskChange, cx: &mut Context<Self>) {
+        let Some(repo) = self.repo.clone() else {
+            return;
+        };
+        self.refs_checking = true;
+        cx.spawn(async move |this, cx| {
+            let state = cx
+                .background_executor()
+                .spawn(async move { git::refs_state(&repo).ok() })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.refs_checking = false;
+                if this.refs_load.running() {
+                    // Compare again when that load is done.
+                    this.missed.merge(change);
+                } else if state.is_none() || state != this.refs_state {
+                    this.reload(cx);
+                } else {
+                    this.reload_files(&change, cx);
+                    this.reload_missed(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Reload what the files, the index and the worktrees of `change` show.
+    fn reload_files(&mut self, change: &DiskChange, cx: &mut Context<Self>) {
+        // The status can be from this index already: from after a stage in
+        // this tab.
+        let index = change.index
+            && (self.index_seen.is_none()
+                || self.index_seen != self.git_dir.as_deref().and_then(index_stamp));
+        let own = change.files || index;
+        if own {
+            self.reload_status(cx);
+        }
+        for path in &change.worktrees {
+            self.load_worktree(path.clone(), cx);
+        }
+        if !change.worktrees.is_empty() {
+            self.scan_agents(cx);
         }
         // A review with uncommitted changes shows files on disk.
-        if self.view == View::Review && self.review.as_ref().is_some_and(|r| r.worktree.is_some()) {
+        let current = self.current_worktree.and_then(|i| self.worktrees.get(i));
+        let review = self.review.as_ref().and_then(|r| r.worktree.as_ref());
+        if self.view == View::Review
+            && review.is_some_and(|path| {
+                change.worktrees.contains(path) || own && current.is_some_and(|w| &w.path == path)
+            })
+        {
             self.load_review(cx);
         }
     }
@@ -994,24 +1107,17 @@ impl GitApp {
         }
         self.status_epoch += 1;
         let epoch = self.status_epoch;
+        let git_dir = self.git_dir.clone();
         cx.spawn(async move |this, cx| {
-            let (status, paused) = cx
+            let status = cx
                 .background_executor()
-                .spawn(async move { (git::status(&repo), git::paused(&repo)) })
+                .spawn(async move { StatusLoad::run(&repo, git_dir.as_deref()) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 if this.status_load.finish() {
                     this.reload_status(cx);
                 }
-                // A full reload that started later is done already.
-                if epoch < this.status_shown {
-                    return;
-                }
-                this.status_shown = epoch;
-                if let Ok(s) = status {
-                    this.set_status(s);
-                }
-                this.paused = paused;
+                let _ = this.take_status(epoch, status);
                 this.ensure_change_selection(cx);
                 this.load_change_diff(cx);
                 // This worktree's row in the sidebar.
@@ -1021,6 +1127,19 @@ impl GitApp {
             });
         })
         .detach();
+    }
+
+    /// Take the status of the load `epoch`, unless a load that started later
+    /// is done already.
+    fn take_status(&mut self, epoch: u64, load: StatusLoad) -> anyhow::Result<()> {
+        if epoch < self.status_shown {
+            return Ok(());
+        }
+        self.set_status(load.entries?);
+        self.status_shown = epoch;
+        self.index_seen = load.index;
+        self.paused = load.paused;
+        Ok(())
     }
 
     /// Take a new working-tree status. A file that is new in the list, or
@@ -2044,6 +2163,7 @@ impl GitApp {
                     Ok(()) => this.show_target(LogTarget::Ref(pr.refname()), cx),
                     Err(e) => this.toast(Some(false), e.to_string(), cx),
                 }
+                this.reload_missed(cx);
                 cx.notify();
             });
         })

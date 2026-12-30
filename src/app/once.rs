@@ -22,6 +22,10 @@ impl Once {
         self.running = false;
         std::mem::take(&mut self.again)
     }
+
+    pub(super) fn running(&self) -> bool {
+        self.running
+    }
 }
 
 #[cfg(test)]
@@ -37,7 +41,9 @@ mod tests {
         assert!(load.finish());
         // The one more run.
         assert!(load.request());
+        assert!(load.running());
         assert!(!load.finish());
+        assert!(!load.running());
         assert!(load.request());
     }
 }

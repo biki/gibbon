@@ -208,6 +208,7 @@ impl GitApp {
                     Ok(remote) => this.toast(Some(true), format!("Pushed {name} to {remote}"), cx),
                     Err(e) => this.toast(Some(false), e.to_string(), cx),
                 }
+                this.reload_missed(cx);
                 cx.notify();
             });
         })
