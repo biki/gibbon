@@ -13,19 +13,29 @@ pub(super) struct RebaseUi {
 }
 
 impl GitApp {
-    /// Plan a rebase of the commits from `from` (included) to HEAD.
+    /// Plan a rebase of the commits from `from` (included) to HEAD. The view
+    /// opens at once and shows that the plan loads.
     pub(super) fn start_rebase(&mut self, from: String, cx: &mut Context<Self>) {
         let Some(repo) = self.repo.clone() else {
             return;
         };
-        cx.spawn(async move |this, cx| {
+        self.rebase = None;
+        self.view = View::Rebase;
+        cx.notify();
+        self.rebase_task = Some(cx.spawn(async move |this, cx| {
             let plan = cx
                 .background_executor()
                 .spawn(async move { git::rebase_plan(&repo, &from) })
                 .await;
             let _ = this.update(cx, |this, cx| {
+                this.rebase_task = None;
+                // You went to another view: the plan is not needed any more.
+                if this.view != View::Rebase {
+                    return;
+                }
                 match plan {
                     Ok(plan) if plan.steps.is_empty() => {
+                        this.view = View::History;
                         this.toast(None, "There are no commits to rebase.", cx)
                     }
                     Ok(plan) => {
@@ -33,14 +43,15 @@ impl GitApp {
                             plan,
                             inputs: HashMap::new(),
                         });
-                        this.view = View::Rebase;
                     }
-                    Err(e) => this.toast(Some(false), e.to_string(), cx),
+                    Err(e) => {
+                        this.view = View::History;
+                        this.toast(Some(false), e.to_string(), cx)
+                    }
                 }
                 cx.notify();
             });
-        })
-        .detach();
+        }));
     }
 
     fn set_action(
@@ -113,7 +124,7 @@ impl GitApp {
         let t = cx.theme();
         let muted = t.colors.muted_foreground;
         let Some(ui) = self.rebase.as_ref() else {
-            return div().into_any_element();
+            return loading_note("Planning the rebase…", cx).into_any_element();
         };
         let n = ui.plan.steps.len();
         let problem = git::check_plan(&ui.plan);

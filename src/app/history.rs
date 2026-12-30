@@ -239,6 +239,10 @@ impl GitApp {
             .child(
                 field(&self.search)
                     .cleanable(true)
+                    // The last results stay until the new ones are there.
+                    .when(n > 0 && self.log_pending(), |f| {
+                        f.suffix(loading_dot("loading-search", cx))
+                    })
                     .prefix(Icon::new(IconName::Search).size(px(14.)).text_color(muted)),
             );
         let searching = !self.query.is_empty();
@@ -859,6 +863,10 @@ impl GitApp {
                                 .text_size(rems(text::CAPTION))
                                 .child("merge"),
                         )
+                    })
+                    // This commit stays until the selected one is there.
+                    .when(self.detail_task.is_some(), |el| {
+                        el.child(loading_dot("loading-commit", cx))
                     })
                     .child(sha_chip(&d.sha, cx)),
             )

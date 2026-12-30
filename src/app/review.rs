@@ -31,6 +31,8 @@ pub(super) struct ReviewUi {
     /// The shown file, an index into the files of `diff`.
     pub(super) file: usize,
     error: Option<String>,
+    /// A load runs. `diff` can be the one from before.
+    loading: bool,
 }
 
 impl ReviewUi {
@@ -45,6 +47,7 @@ impl ReviewUi {
             more_new_files: 0,
             file: 0,
             error: None,
+            loading: false,
         }
     }
 }
@@ -269,9 +272,10 @@ impl GitApp {
     /// Load the review's diff again. The shown file stays when it is still
     /// part of the diff.
     pub(super) fn load_review(&mut self, cx: &mut Context<Self>) {
-        let (Some(repo), Some(ui)) = (self.repo.clone(), self.review.as_ref()) else {
+        let (Some(repo), Some(ui)) = (self.repo.clone(), self.review.as_mut()) else {
             return;
         };
+        ui.loading = true;
         let (target, base, worktree) = (ui.target.clone(), ui.base.clone(), ui.worktree.clone());
         let keep = ui
             .diff
@@ -318,6 +322,7 @@ impl GitApp {
                 let Some(ui) = this.review.as_mut() else {
                     return;
                 };
+                ui.loading = false;
                 match result {
                     Ok((detail, keys, commits, more, ix, colors)) => {
                         ui.file = ix;
@@ -556,7 +561,11 @@ impl GitApp {
                                     .child(target),
                             )
                             .child(div().text_color(muted).child("against"))
-                            .child(self.review_base_button(cx)),
+                            .child(self.review_base_button(cx))
+                            // The body tells it while there is no diff.
+                            .when(ui.loading && ui.diff.is_some(), |d| {
+                                d.child(loading_dot("loading-review", cx))
+                            }),
                     )
                     .child(
                         div()

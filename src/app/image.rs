@@ -123,7 +123,7 @@ impl GitApp {
             self.load_image(sources, format, cx);
         }
         let Some((old, new)) = &self.image.sides else {
-            return div().flex_1().into_any_element();
+            return loading_note("Loading image…", cx).into_any_element();
         };
         let both = old.is_some() && new.is_some();
         let red = cx.theme().colors.red;

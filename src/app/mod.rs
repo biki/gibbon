@@ -259,6 +259,8 @@ pub struct GitApp {
     stash_styles: FileStyles,
     stash_file: usize,
     rebase: Option<rebase::RebaseUi>,
+    /// The plan of the rebase, while it loads.
+    rebase_task: Option<Task<()>>,
     review: Option<review::ReviewUi>,
     review_styles: FileStyles,
     review_epoch: u64,
@@ -311,6 +313,8 @@ pub struct GitApp {
     /// Selected working-tree file: (path, staged side).
     change_sel: Option<(String, bool)>,
     change_diff: Option<Rc<FileDiff>>,
+    /// The working-tree file that `change_diff` is for, once it loaded.
+    change_of: Option<(String, bool)>,
     change_styles: Option<Rc<DiffStyles>>,
     /// Selected Add / Del lines of `change_diff`.
     line_sel: HashSet<usize>,
@@ -471,6 +475,7 @@ impl GitApp {
             stash_styles: FileStyles::default(),
             stash_file: 0,
             rebase: None,
+            rebase_task: None,
             review: None,
             review_styles: FileStyles::default(),
             review_epoch: 0,
@@ -506,6 +511,7 @@ impl GitApp {
             detail_file: 0,
             change_sel: None,
             change_diff: None,
+            change_of: None,
             change_styles: None,
             line_sel: HashSet::new(),
             line_anchor: None,
@@ -1243,6 +1249,12 @@ impl GitApp {
         }
     }
 
+    /// The diff of the selected working-tree file is not there yet. A diff
+    /// that loads again, after a save, does not count.
+    fn change_loading(&self) -> bool {
+        self.change_task.is_some() && self.change_of != self.change_sel
+    }
+
     fn load_change_diff(&mut self, cx: &mut Context<Self>) {
         self.change_task = None;
         let (Some(repo), Some((path, staged))) = (self.repo.clone(), self.change_sel.clone())
@@ -1257,6 +1269,7 @@ impl GitApp {
         // The file that shows already, after a save for example, waits for its
         // colors: without them for a moment, it would flicker.
         let shown = self.change_diff.as_ref().is_some_and(|d| d.path == path);
+        let of = (path, staged);
         let theme = cx.theme().highlight_theme.clone();
         let executor = cx.background_executor().clone();
         self.change_task =
@@ -1280,6 +1293,7 @@ impl GitApp {
                 let later =
                     this.update(cx, |this, cx| {
                         let mut later = None;
+                        this.change_of = Some(of);
                         match result {
                             Ok((d, colors)) => {
                                 // Line numbers change with the diff: drop the selection.

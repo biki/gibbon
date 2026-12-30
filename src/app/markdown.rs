@@ -132,7 +132,7 @@ impl GitApp {
             self.paint_marks(false, cx);
         }
         let Some((old, new)) = &self.markdown.sides else {
-            return div().flex_1().into_any_element();
+            return loading_note("Loading document…", cx).into_any_element();
         };
         let root = match self.view {
             View::Review => self.review.as_ref().and_then(|r| r.worktree.clone()),

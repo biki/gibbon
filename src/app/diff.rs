@@ -575,6 +575,9 @@ impl GitApp {
             if self.view == View::Changes && !self.refs_loaded {
                 return div().into_any_element();
             }
+            if self.view == View::Changes && self.change_loading() {
+                return loading_note("Loading diff…", cx).into_any_element();
+            }
             return div()
                 .size_full()
                 .flex()
@@ -630,6 +633,10 @@ impl GitApp {
                     })
                     .child(div().flex_shrink_0().max_w_full().truncate().child(name)),
             )
+            // The file shown before stays until the selected one is there.
+            .when(self.view == View::Changes && self.change_loading(), |d| {
+                d.child(loading_dot("loading-diff", cx))
+            })
             // Git counts no lines in a binary file. A narrow pane keeps the
             // room for the name: the file list shows the counts too.
             .when(!file.binary && !narrow, |d| {
@@ -773,11 +780,11 @@ impl GitApp {
             && !rendered
             && !blaming;
         // A blame shows its lines in the place of the diff, in one column.
+        let blame_loads = matches!(blame, Some(BlameState::Loading));
         let (blamed, blame_note): (_, Option<SharedString>) = match blame {
             Some(BlameState::Ready(d)) => (Some(d), None),
-            Some(BlameState::Loading) => (None, Some("Loading blame…".into())),
             Some(BlameState::Failed(e)) => (None, Some(e.into())),
-            None => (None, None),
+            Some(BlameState::Loading) | None => (None, None),
         };
         let (file, styles, mode, source) = match &blamed {
             Some(d) => (
@@ -789,7 +796,9 @@ impl GitApp {
             None => (file, styles, mode, source),
         };
         let own = self.blame_own().map(str::to_string);
-        let body = if let Some(text) = blame_note {
+        let body = if blame_loads {
+            loading_note("Loading blame…", cx).into_any_element()
+        } else if let Some(text) = blame_note {
             note(text).into_any_element()
         } else if blamed.is_none()
             && let Some(format) = picture
