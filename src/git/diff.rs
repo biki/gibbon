@@ -265,23 +265,23 @@ pub fn branch_diff(
             parse_patch(&repo.git(&["diff", "--no-color", "-M", merge_base.as_str(), target])?)
         }
         Some(dir) => {
-            let mut files = parse_patch(&run_in(
-                dir,
-                &["diff", "--no-color", "-M", merge_base.as_str()],
-            )?);
             let out = run_in(dir, &["ls-files", "--others", "--exclude-standard", "-z"])?;
-            let new: Vec<&str> = out.split('\0').filter(|p| !p.is_empty()).collect();
+            // A folder is another repository, such as a worktree in this one.
+            let mut new: Vec<&str> = out
+                .split('\0')
+                .filter(|p| !p.is_empty() && !p.ends_with('/'))
+                .collect();
             more_new_files = new.len().saturating_sub(REVIEW_NEW_FILES);
-            for path in new.into_iter().take(REVIEW_NEW_FILES) {
-                // `--no-index` exits 1 when the files differ, which is always here.
-                let out = command(
-                    dir,
-                    &["diff", "--no-color", "--no-index", "--", "/dev/null", path],
-                )
-                .output()?;
-                files.extend(parse_patch(&String::from_utf8_lossy(&out.stdout)));
+            new.truncate(REVIEW_NEW_FILES);
+            let whole = if new.is_empty() {
+                None
+            } else {
+                diff_with_new(dir, &merge_base, &new).ok()
+            };
+            match whole {
+                Some(patch) => parse_patch(&patch),
+                None => diff_new_apart(dir, &merge_base, &new)?,
             }
-            files
         }
     };
     Ok(BranchDiff {
@@ -290,6 +290,87 @@ pub fn branch_diff(
         files,
         more_new_files,
     })
+}
+
+/// A folder in the temp folder, removed on drop.
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new() -> Result<TempDir> {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        let n = COUNT.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("gibbon-index-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        Ok(TempDir(dir))
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The diff from `base` to the files in `dir`, with its untracked files
+/// `new`, in one `git diff`. Git compares only the files of the index, so
+/// this adds the new ones to a copy of it. The repository stays as it is:
+/// the copy and the object that `git add` writes go into a temp folder.
+fn diff_with_new(dir: &Path, base: &str, new: &[&str]) -> Result<String> {
+    let paths = run_in(
+        dir,
+        &[
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-path",
+            "index",
+            "--git-path",
+            "objects",
+        ],
+    )?;
+    let (index, objects) = paths
+        .trim_end()
+        .split_once('\n')
+        .ok_or_else(|| anyhow!("unexpected git rev-parse output"))?;
+    let temp = TempDir::new()?;
+    let copy = temp.0.join("index");
+    // A clone on APFS, so a large index costs nothing.
+    std::fs::copy(index, &copy)?;
+    let copy = copy.to_string_lossy();
+    let temp_objects = temp.0.join("objects");
+    std::fs::create_dir_all(&temp_objects)?;
+    let mut args = vec!["--literal-pathspecs", "add", "--intent-to-add", "--"];
+    args.extend(new);
+    run_env(
+        dir,
+        &args,
+        &[
+            ("GIT_INDEX_FILE", &copy),
+            ("GIT_OBJECT_DIRECTORY", &temp_objects.to_string_lossy()),
+            ("GIT_ALTERNATE_OBJECT_DIRECTORIES", objects),
+        ],
+    )?;
+    run_env(
+        dir,
+        &["diff", "--no-color", "-M", base],
+        &[("GIT_INDEX_FILE", &copy)],
+    )
+}
+
+/// As `diff_with_new`, with a `git diff` for each new file. It is slow, and
+/// it works when git cannot add one of the files or read it.
+fn diff_new_apart(dir: &Path, base: &str, new: &[&str]) -> Result<Vec<FileDiff>> {
+    let mut files = parse_patch(&run_in(dir, &["diff", "--no-color", "-M", base])?);
+    for path in new {
+        // `--no-index` exits 1 when the files differ, which is always here.
+        let out = command(
+            dir,
+            &["diff", "--no-color", "--no-index", "--", "/dev/null", path],
+        )
+        .output()?;
+        files.extend(parse_patch(&String::from_utf8_lossy(&out.stdout)));
+    }
+    Ok(files)
 }
 
 #[cfg(test)]
@@ -331,6 +412,88 @@ mod tests {
 
         let err = branch_diff(r, "refs/heads/main", "refs/heads/nope", None).unwrap_err();
         assert!(err.to_string().contains("no commit in common"), "{err}");
+    }
+
+    /// Every file under `dir`, with its size and time.
+    fn snapshot(dir: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
+        let mut all = vec![];
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let m = e.metadata().unwrap();
+            if m.is_dir() {
+                all.extend(snapshot(&e.path()));
+            } else {
+                all.push((e.path(), m.len(), m.modified().unwrap()));
+            }
+        }
+        all.sort();
+        all
+    }
+
+    #[test]
+    fn new_files_show_in_one_diff_and_change_nothing() {
+        let t = temp_repo("diff-new");
+        let r = &t.0;
+        commit_file(r, "a.txt", "base", "base");
+        commit_file(r, "gone.txt", "a line that moves to another file", "gone");
+        let write = |name: &str, text: &[u8]| std::fs::write(r.root.join(name), text).unwrap();
+        write("a.txt", b"base\nedit\n");
+        let new = [
+            "[x] *.txt",
+            "bin.dat",
+            "empty.txt",
+            "it's \"new\".txt",
+            "\u{fc}.txt",
+        ];
+        write(new[0], b"one\ntwo\n");
+        write(new[1], b"\0\x01\x02");
+        write(new[2], b"");
+        write(new[3], b"no newline");
+        write(new[4], b"x\n");
+
+        let git = r.root.join(".git");
+        let before = snapshot(&git);
+        let whole = parse_patch(&diff_with_new(&r.root, "HEAD", &new).unwrap());
+        assert_eq!(snapshot(&git), before);
+
+        // The same files, lines and ids as with one diff for each file.
+        let key = |f: &FileDiff| {
+            let lines: Vec<_> = f.lines.iter().map(|l| (l.kind, l.text.clone())).collect();
+            let ids = f.blob_ids();
+            let ids = (ids.0.map(str::to_string), ids.1.map(str::to_string));
+            (f.path.clone(), f.change, f.binary, lines, ids)
+        };
+        let mut whole: Vec<_> = whole.iter().map(key).collect();
+        let apart = diff_new_apart(&r.root, "HEAD", &new).unwrap();
+        let mut apart: Vec<_> = apart.iter().map(key).collect();
+        whole.sort_by(|a, b| a.0.cmp(&b.0));
+        apart.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(whole, apart);
+        assert_eq!(whole.len(), 6);
+
+        // A moved file is a rename, as after a commit.
+        std::fs::rename(r.root.join("gone.txt"), r.root.join("moved.txt")).unwrap();
+        let d = branch_diff(r, "HEAD", "HEAD", Some(&r.root)).unwrap();
+        let moved = d.files.iter().find(|f| f.path == "moved.txt").unwrap();
+        assert_eq!(moved.change, FileChange::Renamed);
+        assert_eq!(d.files.len(), 7);
+    }
+
+    #[test]
+    fn a_review_with_a_file_that_git_cannot_add_still_shows() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let t = temp_repo("diff-unreadable");
+        let r = &t.0;
+        commit_file(r, "a.txt", "base", "base");
+        std::fs::write(r.root.join("new.txt"), "x\n").unwrap();
+        let locked = r.root.join("locked.txt");
+        std::fs::write(&locked, "x\n").unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // A repository in this one.
+        let inner = r.root.join("inner").to_string_lossy().into_owned();
+        r.git(&["init", "-q", &inner]).unwrap();
+        let d = branch_diff(r, "HEAD", "HEAD", Some(&r.root)).unwrap();
+        let paths: Vec<&str> = d.files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(paths, ["new.txt"]);
     }
 
     #[test]
