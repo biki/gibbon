@@ -500,6 +500,7 @@ fn config_json(p: &Palette) -> Value {
         "link_text": c(y.function),
         "link_uri": c(y.property),
         "text.literal": c(y.string),
+        "text.code.span": c(y.string),
     });
     json!({
         "name": if p.light { "Gibbon Light" } else { "Gibbon Dark" },
