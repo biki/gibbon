@@ -19,6 +19,10 @@ The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A stash never shows the files of the stash before it, and it keeps its file when it reloads
 - History keeps its place and its selected commits when it reloads, for example after a fetch
 
+### Changed
+
+- Many quick changes on disk no longer start a `git status` each: one runs, and one more at the end
+
 ## [0.7.0] - 2026-12-18
 
 ### Added

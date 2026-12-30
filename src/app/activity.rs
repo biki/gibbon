@@ -37,8 +37,9 @@ impl GitApp {
         let Some(repo) = self.repo.clone() else {
             return;
         };
-        self.moves_epoch += 1;
-        let epoch = self.moves_epoch;
+        if !self.moves_load.request() {
+            return;
+        }
         let known = self.move_counts.clone();
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -65,8 +66,8 @@ impl GitApp {
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                if epoch != this.moves_epoch {
-                    return;
+                if this.moves_load.finish() {
+                    this.load_activity(cx);
                 }
                 this.moves_loaded = true;
                 match result {

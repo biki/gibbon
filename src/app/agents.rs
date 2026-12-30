@@ -161,9 +161,7 @@ impl GitApp {
                 let changed = if Some(i) == self.current_worktree {
                     self.status.len()
                 } else {
-                    self.worktree_info
-                        .get(&w.path)
-                        .map_or(0, |(_, i)| i.changed)
+                    self.worktree_info.get(&w.path).map_or(0, |i| i.changed)
                 };
                 let branch = w.branch_name().filter(|_| !w.main).map(str::to_string);
                 let title = if w.main {
@@ -223,7 +221,7 @@ impl GitApp {
     }
 
     pub(super) fn worktree_state(&self, w: &Worktree, now: i64) -> Option<AgentState> {
-        let info = self.worktree_info.get(&w.path).map(|(_, i)| i);
+        let info = self.worktree_info.get(&w.path);
         agent_state(w, info, !self.agents_in(w).is_empty(), now)
     }
 
@@ -273,7 +271,7 @@ impl GitApp {
     /// The state of `w` in words, for tooltips.
     pub(super) fn state_text(&self, w: &Worktree, now: i64) -> Option<String> {
         let state = self.worktree_state(w, now)?;
-        let info = self.worktree_info.get(&w.path).map(|(_, i)| i);
+        let info = self.worktree_info.get(&w.path);
         let agents = crate::agents::names(self.agents_in(w));
         let quiet = info.map(|i| fmt_time(i.active)).unwrap_or_default();
         let base = self.base_name_of(w);
@@ -437,7 +435,7 @@ impl GitApp {
         let t = cx.theme();
         let muted = t.colors.muted_foreground;
         let w = &self.worktrees[wi];
-        let info = self.worktree_info.get(&w.path).map(|(_, i)| i);
+        let info = self.worktree_info.get(&w.path);
         let agents = self.agents_in(w);
         let state = agent_state(w, info, !agents.is_empty(), now);
         let current = self.current_worktree == Some(wi);
@@ -743,7 +741,7 @@ impl GitApp {
             let has_work = self
                 .worktree_info
                 .get(&w.path)
-                .is_some_and(|(_, i)| i.changed > 0 || i.ahead > 0);
+                .is_some_and(|i| i.changed > 0 || i.ahead > 0);
             // A disabled button says why.
             let review_tip: SharedString = if w.head.is_none() {
                 "Nothing to review: the worktree has no commit yet".into()

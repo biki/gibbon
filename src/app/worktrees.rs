@@ -17,7 +17,7 @@ impl GitApp {
     }
 
     fn worktree_info_of(&self, w: &git::Worktree) -> Option<&git::WorktreeInfo> {
-        self.worktree_info.get(&w.path).map(|(_, info)| info)
+        self.worktree_info.get(&w.path)
     }
 
     /// Show the worktree at `path`: this tab's Changes, or its own tab.

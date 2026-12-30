@@ -65,6 +65,7 @@ A native Git client for macOS in Rust on GPUI (gpui-kit). See README.md.
   the settings dialog.
 - `src/app/hover.rs`: hover fades and the pointer over controls.
 - `src/app/loading.rs`: spinners for panes and rows whose content loads.
+- `src/app/once.rs`: loads that run once at a time, for the watcher.
 
 ## Safety in tests and checks
 

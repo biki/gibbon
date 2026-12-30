@@ -31,8 +31,11 @@ pub(super) struct ReviewUi {
     /// The shown file, an index into the files of `diff`.
     pub(super) file: usize,
     error: Option<String>,
-    /// A load runs. `diff` can be the one from before.
-    loading: bool,
+    /// The target, base and worktree of the load that runs. `diff` can be
+    /// the one from before.
+    loading: Option<(String, String, Option<PathBuf>)>,
+    /// The files changed during the load: load once more.
+    again: bool,
 }
 
 impl ReviewUi {
@@ -47,7 +50,8 @@ impl ReviewUi {
             more_new_files: 0,
             file: 0,
             error: None,
-            loading: false,
+            loading: None,
+            again: false,
         }
     }
 }
@@ -103,9 +107,7 @@ impl GitApp {
         if own {
             self.status.len()
         } else {
-            self.worktree_info
-                .get(&w.path)
-                .map_or(0, |(_, i)| i.changed)
+            self.worktree_info.get(&w.path).map_or(0, |i| i.changed)
         }
     }
 
@@ -122,7 +124,7 @@ impl GitApp {
                 && self
                     .worktree_info
                     .get(&w.path)
-                    .is_none_or(|(_, i)| i.changed > 0)
+                    .is_none_or(|i| i.changed > 0)
     }
 
     /// The base to review `target` against, and why (see the module
@@ -275,8 +277,14 @@ impl GitApp {
         let (Some(repo), Some(ui)) = (self.repo.clone(), self.review.as_mut()) else {
             return;
         };
-        ui.loading = true;
         let (target, base, worktree) = (ui.target.clone(), ui.base.clone(), ui.worktree.clone());
+        let of = Some((target.clone(), base.clone(), worktree.clone()));
+        if ui.loading == of {
+            ui.again = true;
+            return;
+        }
+        ui.loading = of;
+        ui.again = false;
         let keep = ui
             .diff
             .as_ref()
@@ -322,7 +330,8 @@ impl GitApp {
                 let Some(ui) = this.review.as_mut() else {
                     return;
                 };
-                ui.loading = false;
+                ui.loading = None;
+                let again = std::mem::take(&mut ui.again);
                 match result {
                     Ok((detail, keys, commits, more, ix, colors)) => {
                         ui.file = ix;
@@ -339,6 +348,9 @@ impl GitApp {
                         ui.error = Some(e.to_string());
                         ui.diff = None;
                     }
+                }
+                if again {
+                    this.load_review(cx);
                 }
                 cx.notify();
             });
@@ -563,7 +575,7 @@ impl GitApp {
                             .child(div().text_color(muted).child("against"))
                             .child(self.review_base_button(cx))
                             // The body tells it while there is no diff.
-                            .when(ui.loading && ui.diff.is_some(), |d| {
+                            .when(ui.loading.is_some() && ui.diff.is_some(), |d| {
                                 d.child(loading_dot("loading-review", cx))
                             }),
                     )

@@ -42,6 +42,7 @@ use hover::{
 };
 use keys::KeyList;
 use loading::{loading_dot, loading_note};
+use once::Once;
 use pane::{Memo, Part, keep};
 use text_steps as text;
 
@@ -149,6 +150,7 @@ mod image;
 mod keys;
 mod loading;
 mod markdown;
+mod once;
 mod palette;
 mod pane;
 mod profile;
@@ -204,6 +206,11 @@ pub struct GitApp {
     head: HeadInfo,
     /// Refs and status of the open repository have loaded once.
     refs_loaded: bool,
+    refs_load: Once,
+    status_load: Once,
+    /// Counts the loads of the status, and the one that `status` is from.
+    status_epoch: u64,
+    status_shown: u64,
     branches: Vec<Branch>,
     status: Vec<StatusEntry>,
     /// When this tab saw each deleted file of `status` go: a deleted file has
@@ -239,12 +246,11 @@ pub struct GitApp {
     /// The worktree of this tab, an index into `worktrees`.
     current_worktree: Option<usize>,
     /// What each worktree holds, by its folder, with the load it came from.
-    worktree_info: HashMap<PathBuf, (u64, git::WorktreeInfo)>,
-    worktree_epoch: u64,
+    worktree_info: HashMap<PathBuf, git::WorktreeInfo>,
+    worktree_loads: HashMap<PathBuf, Once>,
     /// The coding agents that run in each worktree, by its folder, and the
     /// load they came from.
     agents: HashMap<PathBuf, Vec<crate::agents::Agent>>,
-    agents_epoch: u64,
     /// When a load last looked for agent processes.
     agents_scanned: Option<Instant>,
     agents_scroll: ScrollHandle,
@@ -285,7 +291,7 @@ pub struct GitApp {
     /// The commits that moves added and dropped, by (old, new): git counts
     /// each move once.
     move_counts: HashMap<(String, String), Option<(u32, u32)>>,
-    moves_epoch: u64,
+    moves_load: Once,
     /// Moves after this time are new. None until the moves first load.
     activity_seen: Option<i64>,
     /// While the timeline is shown, moves after this time have a dot.
@@ -449,6 +455,10 @@ impl GitApp {
             repo: None,
             head: HeadInfo::default(),
             refs_loaded: false,
+            refs_load: Once::default(),
+            status_load: Once::default(),
+            status_epoch: 0,
+            status_shown: 0,
             branches: vec![],
             status: vec![],
             deleted_at: HashMap::new(),
@@ -466,9 +476,8 @@ impl GitApp {
             worktrees: vec![],
             current_worktree: None,
             worktree_info: HashMap::new(),
-            worktree_epoch: 0,
+            worktree_loads: HashMap::new(),
             agents: HashMap::new(),
-            agents_epoch: 0,
             agents_scanned: None,
             agents_scroll: ScrollHandle::new(),
             sent_labels: vec![],
@@ -492,7 +501,7 @@ impl GitApp {
             moves: Rc::new(vec![]),
             moves_loaded: false,
             move_counts: HashMap::new(),
-            moves_epoch: 0,
+            moves_load: Once::default(),
             activity_seen: None,
             activity_mark: 0,
             paused: None,
@@ -663,8 +672,13 @@ impl GitApp {
         let Some(repo) = self.repo.clone() else {
             return;
         };
+        if !self.refs_load.request() {
+            return;
+        }
+        self.status_epoch += 1;
+        let epoch = self.status_epoch;
         cx.spawn(async move |this, cx| {
-            let r = repo.clone();
+            let r = repo;
             let (head, branches, status, paused, stashes, worktrees, merged, dirs, spawned) = cx
                 .background_executor()
                 .spawn(async move {
@@ -705,8 +719,8 @@ impl GitApp {
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                if this.repo.as_ref().map(|r| &r.root) != Some(&repo.root) {
-                    return;
+                if this.refs_load.finish() {
+                    this.reload(cx);
                 }
                 this.head = head;
                 match branches {
@@ -714,11 +728,16 @@ impl GitApp {
                     Err(e) => this.toast(Some(false), e.to_string(), cx),
                 }
                 match status {
-                    Ok(s) => this.set_status(s),
+                    // A load of the status that started later is done already.
+                    Ok(_) if epoch < this.status_shown => {}
+                    Ok(s) => {
+                        this.status_shown = epoch;
+                        this.set_status(s);
+                        this.paused = paused;
+                    }
                     Err(e) => this.toast(Some(false), e.to_string(), cx),
                 }
                 this.refs_loaded = true;
-                this.paused = paused;
                 this.stashes = stashes.unwrap_or_default();
                 if let Ok((list, current, base)) = worktrees {
                     this.worktree_info
@@ -874,70 +893,90 @@ impl GitApp {
         if self.worktrees.len() < 2 {
             return;
         }
-        self.worktree_epoch += 1;
-        let epoch = self.worktree_epoch;
-        // Each worktree counts against the base of its review.
-        let list: Vec<(git::Worktree, Option<String>)> = self
+        let paths: Vec<PathBuf> = self
             .worktrees
             .iter()
             .enumerate()
             .filter(|&(i, w)| !w.prunable && (!own_only || Some(i) == self.current_worktree))
-            .map(|(_, w)| (w.clone(), self.worktree_base(w)))
+            .map(|(_, w)| w.path.clone())
             .collect();
+        for path in paths {
+            self.load_worktree(path, cx);
+        }
+        if !own_only {
+            self.scan_agents(cx);
+        }
+    }
+
+    /// Load what the worktree at `path` holds. Each worktree loads on its
+    /// own, so a slow one does not hold up the rows of the others.
+    fn load_worktree(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let Some(ix) = self.worktrees.iter().position(|w| w.path == path) else {
+            return;
+        };
+        if !self
+            .worktree_loads
+            .entry(path.clone())
+            .or_default()
+            .request()
+        {
+            return;
+        }
+        let wt = self.worktrees[ix].clone();
+        // It counts against the base of its review.
+        let base = self.worktree_base(&wt);
         // Only the cards show the lines: counting them reads the new files.
         let lines = self.view == View::Agents;
-        let scan = !own_only
-            && self
-                .agents_scanned
-                .is_none_or(|at| at.elapsed() >= AGENT_SCAN_GAP);
-        let paths: Option<Vec<PathBuf>> = scan.then(|| {
-            self.agents_scanned = Some(Instant::now());
-            self.worktrees.iter().map(|w| w.path.clone()).collect()
-        });
+        // The watcher keeps the status of this tab's worktree right.
+        let status = (Some(ix) == self.current_worktree && self._watcher.is_some())
+            .then(|| self.status.clone());
         cx.spawn(async move |this, cx| {
-            // One task per worktree: each runs `git status` in its folder.
-            let tasks: Vec<_> = list
-                .into_iter()
-                .map(|(wt, base)| {
-                    cx.background_executor().spawn(async move {
-                        let info = git::worktree_info(&wt, base.as_deref(), lines);
-                        (wt.path, info)
-                    })
-                })
-                .collect();
-            let scan = paths.map(|paths| {
-                cx.background_executor().spawn(async move {
+            let info = cx
+                .background_executor()
+                .spawn(async move { git::worktree_info(&wt, base.as_deref(), lines, status) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                let again = this.worktree_loads.get_mut(&path).is_some_and(Once::finish);
+                if let Ok(mut info) = info {
+                    let last = this.worktree_info.entry(path.clone()).or_default();
+                    // A load without the lines keeps the last count.
+                    if !lines {
+                        info.lines = last.lines;
+                    }
+                    *last = info;
+                }
+                if again {
+                    this.load_worktree(path, cx);
+                }
+                this.send_tab_labels(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Look for the agents that run in the worktrees, when the last look is
+    /// older than `AGENT_SCAN_GAP`.
+    fn scan_agents(&mut self, cx: &mut Context<Self>) {
+        if self
+            .agents_scanned
+            .is_some_and(|at| at.elapsed() < AGENT_SCAN_GAP)
+        {
+            return;
+        }
+        self.agents_scanned = Some(Instant::now());
+        let paths = self.worktree_paths();
+        cx.spawn(async move |this, cx| {
+            let agents = cx
+                .background_executor()
+                .spawn(async move {
                     let folders: Vec<&std::path::Path> =
                         paths.iter().map(PathBuf::as_path).collect();
                     crate::agents::by_worktree(&crate::agents::running(), &folders)
                 })
-            });
-            let results = futures::future::join_all(tasks).await;
-            let agents = match scan {
-                Some(task) => Some(task.await),
-                None => None,
-            };
+                .await;
             let _ = this.update(cx, |this, cx| {
-                for (path, info) in results {
-                    let Ok(mut info) = info else {
-                        continue;
-                    };
-                    // A load that started later keeps its result.
-                    let slot = this.worktree_info.entry(path).or_default();
-                    if slot.0 < epoch {
-                        // A load without the lines keeps the last count.
-                        if !lines {
-                            info.lines = slot.1.lines;
-                        }
-                        *slot = (epoch, info);
-                    }
-                }
-                if let Some(agents) = agents
-                    && this.agents_epoch < epoch
-                {
-                    this.agents = agents;
-                    this.agents_epoch = epoch;
-                }
+                this.agents = agents;
                 this.send_tab_labels(cx);
                 cx.notify();
             });
@@ -950,16 +989,25 @@ impl GitApp {
         let Some(repo) = self.repo.clone() else {
             return;
         };
+        if !self.status_load.request() {
+            return;
+        }
+        self.status_epoch += 1;
+        let epoch = self.status_epoch;
         cx.spawn(async move |this, cx| {
-            let r = repo.clone();
             let (status, paused) = cx
                 .background_executor()
-                .spawn(async move { (git::status(&r), git::paused(&r)) })
+                .spawn(async move { (git::status(&repo), git::paused(&repo)) })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                if this.repo.as_ref().map(|r| &r.root) != Some(&repo.root) {
+                if this.status_load.finish() {
+                    this.reload_status(cx);
+                }
+                // A full reload that started later is done already.
+                if epoch < this.status_shown {
                     return;
                 }
+                this.status_shown = epoch;
                 if let Ok(s) = status {
                     this.set_status(s);
                 }

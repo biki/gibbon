@@ -127,11 +127,20 @@ pub const WORKTREE_FILES: usize = 5;
 pub(super) const COUNTED_NEW_FILES: usize = 100;
 pub(super) const COUNTED_NEW_BYTES: u64 = 4 << 20;
 
-/// How far `wt` is from `base` (a ref), and what changed in it. With
-/// `lines`, also count the changed lines against `base`.
-pub fn worktree_info(wt: &Worktree, base: Option<&str>, lines: bool) -> Result<WorktreeInfo> {
+/// How far `wt` is from `base` (a ref), and what changed in it: `changes`
+/// when its status is known already. With `lines`, also count the changed
+/// lines against `base`.
+pub fn worktree_info(
+    wt: &Worktree,
+    base: Option<&str>,
+    lines: bool,
+    changes: Option<Vec<StatusEntry>>,
+) -> Result<WorktreeInfo> {
     let r = wt.repo();
-    let changes = status(&r)?;
+    let changes = match changes {
+        Some(known) => known,
+        None => status(&r)?,
+    };
     let mut info = WorktreeInfo {
         changed: changes.len(),
         paused: paused(&r),
@@ -291,7 +300,7 @@ mod tests {
         let a = wt.repo();
         commit_file(&a, "b.txt", "one", "agent one");
         std::fs::write(wt.path.join("c.txt"), "new\n").unwrap();
-        let info = worktree_info(wt, Some("refs/heads/main"), false).unwrap();
+        let info = worktree_info(wt, Some("refs/heads/main"), false, None).unwrap();
         assert_eq!((info.changed, info.ahead, info.behind), (1, 1, 0));
         assert_eq!(info.subject, "agent one");
         assert!(info.active > 0 && info.active >= info.committed);
@@ -306,13 +315,13 @@ mod tests {
         std::fs::write(wt.path.join("a.txt"), "base\nmore\n").unwrap();
         std::fs::write(wt.path.join("d.txt"), "one\ntwo").unwrap();
         std::fs::write(wt.path.join("e.bin"), b"\0\x01\n").unwrap();
-        let info = worktree_info(wt, Some("refs/heads/main"), true).unwrap();
+        let info = worktree_info(wt, Some("refs/heads/main"), true, None).unwrap();
         assert_eq!(info.changed, 4);
         assert_eq!(info.lines, Some((1 + 1 + 1 + 2, 0)));
 
         // A deleted file has no time on disk: it comes last.
         std::fs::remove_file(wt.path.join("b.txt")).unwrap();
-        let info = worktree_info(wt, Some("refs/heads/main"), true).unwrap();
+        let info = worktree_info(wt, Some("refs/heads/main"), true, None).unwrap();
         assert_eq!(info.recent.len(), WORKTREE_FILES);
         assert_eq!(info.recent.last().map(|f| f.path.as_str()), Some("b.txt"));
         assert_eq!(info.lines, Some((1 + 1 + 2, 0)), "b.txt is gone again");
