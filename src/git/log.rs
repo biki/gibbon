@@ -86,7 +86,22 @@ pub(super) fn log_args<'a>(
 }
 
 pub fn log(repo: &Repo, target: &LogTarget, filter: PathFilter) -> Result<Vec<Commit>> {
-    let limit = format!("-n{LOG_LIMIT}");
+    log_part(repo, target, filter, LOG_LIMIT)
+}
+
+/// The first commits of `log`, at most `LOG_START`. Git gives them long
+/// before the whole log.
+pub fn log_start(repo: &Repo, target: &LogTarget) -> Result<Vec<Commit>> {
+    log_part(repo, target, PathFilter::default(), LOG_START)
+}
+
+fn log_part(
+    repo: &Repo,
+    target: &LogTarget,
+    filter: PathFilter,
+    limit: usize,
+) -> Result<Vec<Commit>> {
+    let limit = format!("-n{limit}");
     let format = "--format=%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1e";
     let mut args = log_args(target, filter, format, &limit);
     args.insert(1, "--decorate=full");

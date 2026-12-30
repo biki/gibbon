@@ -38,6 +38,8 @@ pub use worktrees::*;
 
 /// Commits the history view loads at most.
 pub const LOG_LIMIT: usize = 20_000;
+/// Commits that show while a long log still loads: more than a window fits.
+const LOG_START: usize = 300;
 /// Diff lines per file before the rest is cut off.
 const DIFF_LINE_LIMIT: usize = 20_000;
 

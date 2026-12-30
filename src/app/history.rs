@@ -107,7 +107,31 @@ impl GitApp {
     /// The commit list does not show what it must yet. A list that loads
     /// again shows the right commits meanwhile.
     pub(super) fn log_pending(&self) -> bool {
-        self.log_loading && self.log_of.as_ref() != Some(&self.log_key())
+        self.log_loading && (self.log_partial || self.log_of.as_ref() != Some(&self.log_key()))
+    }
+
+    /// Show the first commits of a log that still loads. The rest then
+    /// comes as a reload of the same list, which keeps the place. Not when
+    /// the list must open at the commit `wanted`, and it is further down.
+    pub(super) fn show_log_start(
+        &mut self,
+        key: &LogKey,
+        commits: Vec<Commit>,
+        graph: Graph,
+        wanted: &mut Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(sha) = wanted.as_ref()
+            && !commits.iter().any(|c| &c.sha == sha)
+        {
+            return;
+        }
+        self.show_log(key.clone(), commits, wanted.take());
+        self.log_partial = true;
+        self.graph = Rc::new(graph);
+        self.picks = Rc::new(HashMap::new());
+        self.load_detail(cx);
+        cx.notify();
     }
 
     /// Take the commits of a log. The same list again, after a fetch for
@@ -442,7 +466,7 @@ impl GitApp {
         let foreign = self.foreign_target().is_some();
         let pick = self.picks.get(&c.sha).copied();
         // Browsing another branch: commits HEAD already has step back.
-        let in_head = foreign && pick.is_none();
+        let in_head = foreign && pick.is_none() && !self.log_partial;
         let row_bg = if selected {
             t.colors.list_active
         } else {

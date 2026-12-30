@@ -8,6 +8,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
+use futures::future::Either;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::highlighter::HighlightTheme;
@@ -51,6 +52,10 @@ type IconName = gpui_kit::assets::IconName;
 /// A diff waits this long for its syntax colors, so most diffs show with
 /// their colors at once. After that the diff shows, and the colors follow.
 const COLORS_WAIT: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// A log that takes longer than this shows its first commits before the
+/// rest is there.
+const LOG_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// While you pass over commits, each one waits this long before it loads.
 /// Colors that a task computes cannot stop: those of the passed commits
@@ -426,6 +431,8 @@ pub struct GitApp {
     /// For a browsed branch: its commits that HEAD does not contain.
     picks: Rc<HashMap<String, PickState>>,
     log_loading: bool,
+    /// `commits` has only the first commits of the log that loads.
+    log_partial: bool,
     /// What `commits` shows. None until a log loads.
     log_of: Option<history::LogKey>,
     /// The search field of the commit list.
@@ -641,6 +648,7 @@ impl GitApp {
             }),
             picks: Rc::new(HashMap::new()),
             log_loading: false,
+            log_partial: false,
             log_of: None,
             search,
             query: crate::search::Query::default(),
@@ -1235,41 +1243,76 @@ impl GitApp {
         let target = self.target.clone();
         let query = self.query.clone();
         let foreign = self.foreign_target().map(str::to_string);
-        let wanted = self.pending_commit.take();
+        let mut wanted = self.pending_commit.take();
+        // A search needs the whole log, and a list that shows already stays.
+        let start = (self.query.is_empty() && self.log_of.as_ref() != Some(&key))
+            .then(|| (repo.clone(), self.target.clone()));
         cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move {
-                    // The history of one file goes on before its renames.
-                    let follow = query
-                        .single_path()
-                        .is_some_and(|p| git::is_file(&repo, &target, p));
-                    let filter = git::PathFilter {
-                        paths: &query.paths,
-                        follow,
-                    };
-                    let mut commits = git::log(&repo, &target, filter)?;
-                    if query.needs_messages() {
-                        let messages = git::messages(&repo, &target, filter)?;
-                        commits.retain(|c| query.matches(c, messages.get(&c.sha)));
+            let executor = cx.background_executor().clone();
+            let load = executor.spawn(async move {
+                // The history of one file goes on before its renames.
+                let follow = query
+                    .single_path()
+                    .is_some_and(|p| git::is_file(&repo, &target, p));
+                let filter = git::PathFilter {
+                    paths: &query.paths,
+                    follow,
+                };
+                let mut commits = git::log(&repo, &target, filter)?;
+                if query.needs_messages() {
+                    let messages = git::messages(&repo, &target, filter)?;
+                    commits.retain(|c| query.matches(c, messages.get(&c.sha)));
+                }
+                // A commit links only to the parents that are in the list.
+                let mut graph = graph::layout(&commits);
+                if query.needs_messages() {
+                    graph.one_color();
+                }
+                let picks = match &foreign {
+                    Some(r) => git::pick_states(&repo, r)?,
+                    None => HashMap::new(),
+                };
+                anyhow::Ok((commits, graph, picks))
+            });
+            let result = match start {
+                None => load.await,
+                Some((repo, target)) => match within(load, executor.timer(LOG_WAIT)).await {
+                    Ok(result) => result,
+                    Err(load) => {
+                        // A long log: its first commits show meanwhile.
+                        let start = executor.spawn(async move {
+                            let commits = git::log_start(&repo, &target)?;
+                            let graph = graph::layout_start(&commits);
+                            anyhow::Ok((commits, graph))
+                        });
+                        match futures::future::select(load, start).await {
+                            Either::Left((result, _)) => result,
+                            Either::Right((start, load)) => {
+                                if let Ok((commits, graph)) = start {
+                                    let _ = this.update(cx, |this, cx| {
+                                        if epoch == this.log_epoch {
+                                            this.show_log_start(
+                                                &key,
+                                                commits,
+                                                graph,
+                                                &mut wanted,
+                                                cx,
+                                            );
+                                        }
+                                    });
+                                }
+                                load.await
+                            }
+                        }
                     }
-                    // A commit links only to the parents that are in the list.
-                    let mut graph = graph::layout(&commits);
-                    if query.needs_messages() {
-                        graph.one_color();
-                    }
-                    let picks = match &foreign {
-                        Some(r) => git::pick_states(&repo, r)?,
-                        None => HashMap::new(),
-                    };
-                    anyhow::Ok((commits, graph, picks))
-                })
-                .await;
+                },
+            };
             let _ = this.update(cx, |this, cx| {
                 if epoch != this.log_epoch {
                     return;
                 }
                 this.log_loading = false;
+                this.log_partial = false;
                 match result {
                     Ok((commits, graph, picks)) => {
                         if let Some(sha) = this.jump.take()
@@ -1886,6 +1929,7 @@ impl GitApp {
             self.cursor = None;
             self.selected.clear();
             self.commits = Rc::new(vec![]);
+            self.log_of = None;
             self.load_log(cx);
         }
         cx.notify();
@@ -2972,8 +3016,7 @@ fn file_colors(
 /// The result of `work`, or `work` itself when `limit` ends first: it still
 /// runs, and gives its result later.
 async fn within<W: Future + Unpin>(work: W, limit: impl Future + Unpin) -> Result<W::Output, W> {
-    use futures::future::{Either, select};
-    match select(work, limit).await {
+    match futures::future::select(work, limit).await {
         Either::Left((result, _)) => Ok(result),
         Either::Right((_, work)) => Err(work),
     }

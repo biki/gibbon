@@ -42,12 +42,30 @@ pub struct Graph {
 }
 
 pub fn layout(commits: &[Commit]) -> Graph {
+    lay_out(commits, false)
+}
+
+/// The layout of the first commits of a log. Its rows are those that
+/// `layout` gives them in the whole log.
+pub fn layout_start(commits: &[Commit]) -> Graph {
+    lay_out(commits, true)
+}
+
+/// With `more`, the log goes on after `commits`: a parent that is not in
+/// them gets a line that runs out at the end.
+fn lay_out(commits: &[Commit], more: bool) -> Graph {
     // Each lane waits for one commit (by index), with the lane's color.
-    let index: HashMap<&str, usize> = commits
+    let mut index: HashMap<&str, usize> = commits
         .iter()
         .enumerate()
         .map(|(i, c)| (c.sha.as_str(), i))
         .collect();
+    if more {
+        for p in commits.iter().flat_map(|c| &c.parents) {
+            let next = index.len();
+            index.entry(p.as_str()).or_insert(next);
+        }
+    }
     let mut lanes: Vec<Option<(usize, usize)>> = Vec::new();
     let mut next_color = 0usize;
     let mut new_color = || {
@@ -243,7 +261,7 @@ pub fn paint_row(
 #[cfg(test)]
 mod tests {
     // Not `super::*`: the GPUI glob would shadow the built-in #[test].
-    use super::{Edge, layout};
+    use super::{Edge, layout, layout_start};
     use crate::git::Commit;
 
     fn c(sha: &str, parents: &[&str]) -> Commit {
@@ -263,6 +281,27 @@ mod tests {
         let g = layout(&[c("c", &["b"]), c("b", &["a"]), c("a", &[])]);
         assert_eq!(g.width, 1);
         assert!(g.rows.iter().all(|r| r.lane == 0));
+    }
+
+    #[test]
+    fn the_first_commits_have_the_rows_of_the_whole_log() {
+        // Two merges, and a branch (x) that ends in the middle.
+        let log = [
+            c("m2", &["b", "f2"]),
+            c("x", &["a"]),
+            c("f2", &["f1"]),
+            c("b", &["m1"]),
+            c("m1", &["a", "f1", "g"]),
+            c("g", &["a"]),
+            c("f1", &["a"]),
+            c("a", &[]),
+        ];
+        let whole = layout(&log);
+        for n in 1..=log.len() {
+            let start = layout_start(&log[..n]);
+            let rows = |g: &super::Graph| format!("{:?}", &g.rows[..n]);
+            assert_eq!(rows(&start), rows(&whole), "the first {n}");
+        }
     }
 
     #[test]
