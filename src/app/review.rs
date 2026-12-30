@@ -283,6 +283,7 @@ impl GitApp {
         self.review_styles.task = None;
         let shown = self.shown_file_rule("review", cx);
         let theme = cx.theme().highlight_theme.clone();
+        let executor = cx.background_executor().clone();
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -306,8 +307,8 @@ impl GitApp {
                         .and_then(|p| detail.files.iter().position(|f| f.path == p))
                         .or_else(|| shown(&detail.files))
                         .unwrap_or(0);
-                    let styles = colors_with_text(&repo, worktree.as_deref(), &detail, ix, &theme);
-                    anyhow::Ok((detail, keys, d.commits, d.more_new_files, ix, styles))
+                    let colors = first_colors(&executor, repo, worktree, &detail, ix, theme).await;
+                    anyhow::Ok((detail, keys, d.commits, d.more_new_files, ix, colors))
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -318,15 +319,15 @@ impl GitApp {
                     return;
                 };
                 match result {
-                    Ok((detail, keys, commits, more, ix, styles)) => {
+                    Ok((detail, keys, commits, more, ix, colors)) => {
                         ui.file = ix;
                         ui.keys = keys;
                         ui.commits = commits;
                         ui.more_new_files = more;
                         ui.error = None;
-                        this.review_styles =
-                            FileStyles::new(detail.sha.clone(), styles.map(|s| (ix, s)));
+                        let sha = detail.sha.clone();
                         ui.diff = Some(Rc::new(detail));
+                        this.show_first_colors(Shown::Review, sha, ix, colors, cx);
                         this.highlight_shown(cx);
                     }
                     Err(e) => {

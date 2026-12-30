@@ -28,14 +28,15 @@ impl GitApp {
         self.stash_styles.task = None;
         let shown = self.shown_file_rule("stash", cx);
         let theme = cx.theme().highlight_theme.clone();
+        let executor = cx.background_executor().clone();
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move {
                     let d = git::stash_detail(&repo, &stash)?;
                     let ix = shown(&d.files).unwrap_or(0);
-                    let styles = colors_with_text(&repo, None, &d, ix, &theme);
-                    anyhow::Ok((d, ix, styles))
+                    let colors = first_colors(&executor, repo, None, &d, ix, theme).await;
+                    anyhow::Ok((d, ix, colors))
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -43,9 +44,9 @@ impl GitApp {
                     return;
                 }
                 match result {
-                    Ok((d, ix, styles)) => {
+                    Ok((d, ix, colors)) => {
                         this.stash_file = ix;
-                        this.stash_styles = FileStyles::new(d.sha.clone(), styles.map(|s| (ix, s)));
+                        this.show_first_colors(Shown::Stash, d.sha.clone(), ix, colors, cx);
                         this.stash_detail = Some(Rc::new(d));
                         this.highlight_shown(cx);
                     }

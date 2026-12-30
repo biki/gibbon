@@ -5,10 +5,12 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{ButtonVariant, ButtonVariants as _};
+use gpui_kit::component::highlighter::HighlightTheme;
 use gpui_kit::component::input::{Input, InputEvent, InputState, TextareaState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::notification::Notification;
@@ -44,10 +46,18 @@ use text_steps as text;
 
 type IconName = gpui_kit::assets::IconName;
 
-/// Files up to this many lines get their syntax colors in the same task as
-/// their text, so the diff shows with its colors at once. A longer file
-/// shows first, and its colors follow.
-const COLORS_WITH_TEXT: usize = 5_000;
+/// A diff waits this long for its syntax colors, so most diffs show with
+/// their colors at once. After that the diff shows, and the colors follow.
+const COLORS_WAIT: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// While you pass over commits, each one waits this long before it loads.
+/// Colors that a task computes cannot stop: those of the passed commits
+/// would keep all cores busy.
+const PASSING_DELAY: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// The syntax colors of a file, or the task that still computes them after
+/// `COLORS_WAIT`.
+type Colors = Result<DiffStyles, Task<DiffStyles>>;
 
 /// Syntax and word styles of the files of one commit or stash. A file gets
 /// its styles when it is first shown: a commit can have thousands of files.
@@ -62,11 +72,10 @@ struct FileStyles {
 }
 
 impl FileStyles {
-    fn new(sha: String, first: Option<(usize, DiffStyles)>) -> Self {
+    fn new(sha: String) -> Self {
         FileStyles {
             sha,
-            by_file: first.into_iter().map(|(ix, s)| (ix, Rc::new(s))).collect(),
-            task: None,
+            ..Self::default()
         }
     }
 
@@ -358,8 +367,11 @@ pub struct GitApp {
     /// What changed on disk while the tab was hidden.
     hidden_change: DiskChange,
     log_epoch: u64,
-    detail_epoch: u64,
-    diff_epoch: u64,
+    /// The load of the selected commit, while it runs. A new selection
+    /// drops it.
+    detail_task: Option<Task<()>>,
+    /// The load of the selected working-tree file and of its colors.
+    change_task: Option<Task<()>>,
     /// The parts of the tab in their own views (see `pane`).
     panes: HashMap<Part, Entity<pane::Pane>>,
     _subs: Vec<Subscription>,
@@ -522,8 +534,8 @@ impl GitApp {
             hidden_change: DiskChange::default(),
             window_active: window.is_window_active(),
             log_epoch: 0,
-            detail_epoch: 0,
-            diff_epoch: 0,
+            detail_task: None,
+            change_task: None,
             panes: HashMap::new(),
             _subs: subs,
         };
@@ -1121,6 +1133,9 @@ impl GitApp {
     }
 
     fn load_detail(&mut self, cx: &mut Context<Self>) {
+        // A load that still runs: you pass over commits, with a held arrow key
+        // for example.
+        let passing = self.detail_task.take().is_some();
         let (Some(repo), Some(commit)) = (
             self.repo.clone(),
             self.cursor.and_then(|i| self.commits.get(i)),
@@ -1131,8 +1146,9 @@ impl GitApp {
         if let Some(d) = self.detail.clone().filter(|d| d.sha == commit.sha) {
             if let Some(ix) = self.pending_path.take().and_then(|p| file_at(&d.files, &p)) {
                 self.detail_file = ix;
-                self.highlight_shown(cx);
             }
+            // The load of another commit may have stopped its colors.
+            self.highlight_shown(cx);
             return;
         }
         // A search for a file shows that file, by its path in the commit.
@@ -1142,14 +1158,16 @@ impl GitApp {
             .clone()
             .or_else(|| self.query.single_path().map(str::to_string));
         let sha = commit.sha.clone();
-        self.detail_epoch += 1;
-        let epoch = self.detail_epoch;
         // The colors of the commit shown before are not needed any more.
         self.detail_styles.task = None;
         let pending = self.pending_file;
         let shown = self.shown_file_rule("commit", cx);
         let theme = cx.theme().highlight_theme.clone();
-        cx.spawn(async move |this, cx| {
+        let executor = cx.background_executor().clone();
+        self.detail_task = Some(cx.spawn(async move |this, cx| {
+            if passing {
+                cx.background_executor().timer(PASSING_DELAY).await;
+            }
             let result = cx
                 .background_executor()
                 .spawn(async move {
@@ -1161,20 +1179,17 @@ impl GitApp {
                         .or_else(|| file_at(&d.files, searched.as_deref()?))
                         .or_else(|| shown(&d.files))
                         .unwrap_or(0);
-                    let styles = colors_with_text(&repo, None, &d, ix, &theme);
-                    anyhow::Ok((d, ix, styles))
+                    let colors = first_colors(&executor, repo, None, &d, ix, theme).await;
+                    anyhow::Ok((d, ix, colors))
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                if epoch != this.detail_epoch {
-                    return;
-                }
+                this.detail_task = None;
                 match result {
-                    Ok((d, ix, styles)) => {
+                    Ok((d, ix, colors)) => {
                         this.pending_file = None;
                         this.detail_file = ix;
-                        this.detail_styles =
-                            FileStyles::new(d.sha.clone(), styles.map(|s| (ix, s)));
+                        this.show_first_colors(Shown::Commit, d.sha.clone(), ix, colors, cx);
                         this.detail = Some(Rc::new(d));
                         this.highlight_shown(cx);
                     }
@@ -1182,8 +1197,7 @@ impl GitApp {
                 }
                 cx.notify();
             });
-        })
-        .detach();
+        }));
     }
 
     /// Which file a new commit or stash shows first: the first file of the
@@ -1232,6 +1246,7 @@ impl GitApp {
     }
 
     fn load_change_diff(&mut self, cx: &mut Context<Self>) {
+        self.change_task = None;
         let (Some(repo), Some((path, staged))) = (self.repo.clone(), self.change_sel.clone())
         else {
             self.change_diff = None;
@@ -1241,48 +1256,63 @@ impl GitApp {
             self.change_diff = None;
             return;
         };
-        self.diff_epoch += 1;
-        let epoch = self.diff_epoch;
+        // The file that shows already, after a save for example, waits for its
+        // colors: without them for a moment, it would flicker.
+        let shown = self.change_diff.as_ref().is_some_and(|d| d.path == path);
         let theme = cx.theme().highlight_theme.clone();
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move {
-                    let diff = git::file_diff(&repo, &entry, staged)?;
-                    let worktree = (!staged).then_some(repo.root.as_path());
-                    let styles = diff.as_ref().map(|d| {
-                        highlight::compute(d, &theme, &highlight::texts(&repo, d, worktree))
-                    });
-                    anyhow::Ok((diff, styles))
-                })
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                if epoch != this.diff_epoch {
-                    return;
-                }
-                match result {
-                    Ok((d, styles)) => {
-                        // Line numbers change with the diff: drop the selection.
-                        let same =
-                            this.change_diff
-                                .as_ref()
-                                .zip(d.as_ref())
-                                .is_some_and(|(a, b)| {
-                                    a.path == b.path && a.lines.len() == b.lines.len()
-                                });
-                        if !same {
-                            this.line_sel.clear();
-                            this.line_anchor = None;
+        let executor = cx.background_executor().clone();
+        self.change_task =
+            Some(cx.spawn(async move |this, cx| {
+                let result = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let Some(diff) = git::file_diff(&repo, &entry, staged)? else {
+                            return anyhow::Ok((None, None));
+                        };
+                        let worktree = (!staged).then(|| repo.root.clone());
+                        let task = file_colors(&executor, repo, worktree, diff.clone(), theme);
+                        let colors = if shown {
+                            Ok(task.await)
+                        } else {
+                            within(task, executor.timer(COLORS_WAIT)).await
+                        };
+                        anyhow::Ok((Some(diff), Some(colors)))
+                    })
+                    .await;
+                let later =
+                    this.update(cx, |this, cx| {
+                        let mut later = None;
+                        match result {
+                            Ok((d, colors)) => {
+                                // Line numbers change with the diff: drop the selection.
+                                let same = this.change_diff.as_ref().zip(d.as_ref()).is_some_and(
+                                    |(a, b)| a.path == b.path && a.lines.len() == b.lines.len(),
+                                );
+                                if !same {
+                                    this.line_sel.clear();
+                                    this.line_anchor = None;
+                                }
+                                this.change_diff = d.map(Rc::new);
+                                this.change_styles = None;
+                                match colors {
+                                    Some(Ok(styles)) => this.change_styles = Some(Rc::new(styles)),
+                                    Some(Err(task)) => later = Some(task),
+                                    None => {}
+                                }
+                            }
+                            Err(e) => this.toast(Some(false), e.to_string(), cx),
                         }
-                        this.change_diff = d.map(Rc::new);
-                        this.change_styles = styles.map(Rc::new);
-                    }
-                    Err(e) => this.toast(Some(false), e.to_string(), cx),
+                        cx.notify();
+                        later
+                    });
+                if let Ok(Some(colors)) = later {
+                    let styles = colors.await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.change_styles = Some(Rc::new(styles));
+                        cx.notify();
+                    });
                 }
-                cx.notify();
-            });
-        })
-        .detach();
+            }));
     }
 
     /// Start the syntax colors of the shown file of the commit and of the
@@ -1328,20 +1358,48 @@ impl GitApp {
         let theme = cx.theme().highlight_theme.clone();
         let styles = self.file_styles(of);
         if styles.sha != detail.sha {
-            *styles = FileStyles::new(detail.sha.clone(), None);
+            *styles = FileStyles::new(detail.sha.clone());
         }
         if styles.by_file.contains_key(&ix) || styles.task.as_ref().is_some_and(|(i, _)| *i == ix) {
             return;
         }
-        let (file, sha) = (file.clone(), detail.sha.clone());
+        let executor = cx.background_executor();
+        let colors = file_colors(executor, repo, worktree, file.clone(), theme);
+        self.colors_follow(of, ix, colors, cx);
+    }
+
+    /// Start the styles of the new detail `sha` with the colors of its
+    /// first file `ix`.
+    fn show_first_colors(
+        &mut self,
+        of: Shown,
+        sha: String,
+        ix: usize,
+        colors: Option<Colors>,
+        cx: &mut Context<Self>,
+    ) {
+        let styles = self.file_styles(of);
+        *styles = FileStyles::new(sha);
+        match colors {
+            Some(Ok(s)) => {
+                styles.by_file.insert(ix, Rc::new(s));
+            }
+            Some(Err(task)) => self.colors_follow(of, ix, task, cx),
+            None => {}
+        }
+    }
+
+    /// Show the colors of file `ix` when `colors` has them.
+    fn colors_follow(
+        &mut self,
+        of: Shown,
+        ix: usize,
+        colors: Task<DiffStyles>,
+        cx: &mut Context<Self>,
+    ) {
+        let sha = self.file_styles(of).sha.clone();
         let task = cx.spawn(async move |this, cx| {
-            let computed = cx
-                .background_executor()
-                .spawn(async move {
-                    let texts = highlight::texts(&repo, &file, worktree.as_deref());
-                    highlight::compute(&file, &theme, &texts)
-                })
-                .await;
+            let computed = colors.await;
             let _ = this.update(cx, |this, cx| {
                 let styles = this.file_styles(of);
                 if styles.sha == sha {
@@ -2605,18 +2663,44 @@ fn dialog_footer(
         )
 }
 
-/// The styles of file `ix` of `detail`, when it is short enough to wait for
-/// (see `COLORS_WITH_TEXT`). `worktree` as in `highlight::texts`.
-fn colors_with_text(
-    repo: &Repo,
-    worktree: Option<&std::path::Path>,
+/// The colors of file `ix` of `detail`. None without that file. `worktree`
+/// as in `highlight::texts`. For a background task.
+async fn first_colors(
+    executor: &BackgroundExecutor,
+    repo: Repo,
+    worktree: Option<PathBuf>,
     detail: &CommitDetail,
     ix: usize,
-    theme: &gpui_kit::component::highlighter::HighlightTheme,
-) -> Option<DiffStyles> {
-    let file = detail.files.get(ix)?;
-    (file.lines.len() <= COLORS_WITH_TEXT)
-        .then(|| highlight::compute(file, theme, &highlight::texts(repo, file, worktree)))
+    theme: Arc<HighlightTheme>,
+) -> Option<Colors> {
+    let file = detail.files.get(ix)?.clone();
+    let task = file_colors(executor, repo, worktree, file, theme);
+    Some(within(task, executor.timer(COLORS_WAIT)).await)
+}
+
+/// Start to compute the colors of `file`. `worktree` as in
+/// `highlight::texts`.
+fn file_colors(
+    executor: &BackgroundExecutor,
+    repo: Repo,
+    worktree: Option<PathBuf>,
+    file: FileDiff,
+    theme: Arc<HighlightTheme>,
+) -> Task<DiffStyles> {
+    executor.spawn(async move {
+        let texts = highlight::texts(&repo, &file, worktree.as_deref());
+        highlight::compute(&file, &theme, &texts)
+    })
+}
+
+/// The result of `work`, or `work` itself when `limit` ends first: it still
+/// runs, and gives its result later.
+async fn within<W: Future + Unpin>(work: W, limit: impl Future + Unpin) -> Result<W::Output, W> {
+    use futures::future::{Either, select};
+    match select(work, limit).await {
+        Either::Left((result, _)) => Ok(result),
+        Either::Right((_, work)) => Err(work),
+    }
 }
 
 /// The file of `files` at `path`, or before its rename, else the first
@@ -2687,4 +2771,27 @@ fn fmt_full_time(ts: i64) -> String {
         .single()
         .map(|at| at.format("%a, %b %-d %Y at %H:%M").to_string())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::within;
+    use futures::channel::oneshot;
+    use futures::executor::block_on;
+    use std::future::{pending, ready};
+
+    #[test]
+    fn work_that_ends_in_time_gives_its_result() {
+        assert_eq!(block_on(within(ready(1), pending::<()>())).ok(), Some(1));
+    }
+
+    #[test]
+    fn work_past_the_limit_goes_on() {
+        let (done, work) = oneshot::channel();
+        let Err(work) = block_on(within(work, ready(()))) else {
+            panic!("the work has no result yet");
+        };
+        done.send(2).unwrap();
+        assert_eq!(block_on(work), Ok(2));
+    }
 }
